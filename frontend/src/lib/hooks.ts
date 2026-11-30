@@ -3,7 +3,7 @@
 import { useMemo } from "react";
 import { useReadContract, useReadContracts } from "wagmi";
 import { chainBuyAbi } from "./contracts.generated";
-import { CHAINBUY_ADDRESS } from "./config";
+import { CHAINBUY_ADDRESS, HIDDEN_GROUP_IDS } from "./config";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { OnchainGroup, toView, GroupView, Product, fallbackProducts } from "./groups";
 import { api, ApiProduct, SponsorTag, UserProfile } from "./api";
@@ -33,7 +33,10 @@ export function useGroups() {
   const products = useProducts();
   const count = useReadContract({ ...cb, functionName: "groupCount", query: { enabled: !!CHAINBUY_ADDRESS } });
   const n = Number(count.data ?? 0n);
-  const ids = useMemo(() => Array.from({ length: n }, (_, i) => BigInt(i + 1)), [n]);
+  const ids = useMemo(() => {
+    const all = Array.from({ length: n }, (_, i) => i + 1);
+    return all.filter((id) => !HIDDEN_GROUP_IDS.has(id)).map(BigInt);
+  }, [n]);
 
   const res = useReadContracts({
     contracts: ids.map((id) => ({ ...cb, functionName: "getGroup", args: [id] }) as const),

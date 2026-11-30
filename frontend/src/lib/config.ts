@@ -18,6 +18,12 @@ const useSepolia = process.env.NEXT_PUBLIC_CHAIN === "sepolia";
 export const activeChain = useSepolia ? sepolia : hardhat;
 
 /**
+ * 목록에서 숨길 공구 번호. 체인 기록은 지울 수 없어서 화면에서만 뺀다.
+ * Sepolia #1~#6은 시연 준비 중 만든 테스트 공구 (주소로 직접 들어가면 볼 수 있다)
+ */
+export const HIDDEN_GROUP_IDS: ReadonlySet<number> = new Set(useSepolia ? [1, 2, 3, 4, 5, 6] : []);
+
+/**
  * 체인 조회 요청 줄이기 (RPC 무료 한도 보호)
  * - batch.multicall: 같은 순간에 일어난 컨트랙트 읽기 여러 개를 Multicall3 호출 하나로 합친다 (Sepolia에 배포돼 있음)
  * - http batch: 그래도 남는 요청들을 HTTP 요청 하나에 담아 보낸다 (로컬 hardhat에도 적용)
