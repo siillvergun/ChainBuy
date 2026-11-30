@@ -21,7 +21,6 @@ from ..models import AgentLog, Product, Proposal, Seller
 
 router = APIRouter(route_class=CommitRoute)
 
-MIN_DEADLINE_SECONDS = 10 * 60  # 제안 마감은 최소 10분 뒤 (시연에서 바로 마감까지 보여 줄 수 있게)
 MAX_DEADLINE_SECONDS = 30 * 86_400  # 최대 30일 뒤
 TINTS = ["#EEF2F7", "#F1E8DC", "#E7EEE6", "#F2F4EE", "#EEF5F3", "#F4F1EC", "#F3ECE4", "#EDEBE3"]
 
@@ -311,9 +310,9 @@ class ProposalIn(BaseModel):
     @classmethod
     def valid_deadline(cls, v):
         now = time.time()
-        # 담당자가 검토하고 체인에 공구를 열 시간이 필요하므로 최소 10분 뒤
-        if v < now + MIN_DEADLINE_SECONDS:
-            raise ValueError("마감은 지금부터 10분 이후로 골라 주세요")
+        # 최소 시간 제한은 두지 않는다. 담당자가 승인하기 전에 마감이 지나면 승인 버튼이 막힌다
+        if v <= now:
+            raise ValueError("마감은 지금보다 뒤로 골라 주세요")
         if v > now + MAX_DEADLINE_SECONDS:
             raise ValueError("마감은 30일 안으로 골라 주세요")
         return v

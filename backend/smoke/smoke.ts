@@ -159,8 +159,8 @@ async function main() {
   check("https 아닌 링크 거부", r.status === 400);
   r = await api("/proposals", { token: proposer.token, body: { ...proposal, option: "쇼핑몰에 없는 옵션" } });
   check("쇼핑몰에 없는 옵션 거부", r.status === 400, r.data?.error);
-  r = await api("/proposals", { token: proposer.token, body: { ...proposal, deadline: Math.floor(Date.now() / 1000) + 300 } });
-  check("마감이 10분 안이면 거부", r.status === 400, r.data?.error);
+  r = await api("/proposals", { token: proposer.token, body: { ...proposal, deadline: Math.floor(Date.now() / 1000) - 60 } });
+  check("마감이 이미 지난 시각이면 거부", r.status === 400, r.data?.error);
   r = await api("/proposals", { token: proposer.token, body: proposal });
   check("외부 상품 제안 → 대기", r.status === 201 && r.data.status === "pending" && r.data.deadline === proposal.deadline && r.data.minParticipants === 10, `${r.status}`);
   check("현재 가격은 쇼핑몰 가격으로 저장", r.data?.currentPrice === mallPrice, `${r.data?.currentPrice}`);

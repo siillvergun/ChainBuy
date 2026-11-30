@@ -327,8 +327,8 @@ function ProductRow({ p, seller }: { p: ApiProduct; seller: Seller }) {
     queryFn: () => api<Influencer[]>("/influencers"),
     enabled: open,
   });
-  // 판매자는 바로 공구를 열기 때문에 마감을 가깝게 잡을 수 있다 (시연용으로 10분 뒤부터)
-  const deadlineTooSoon = !o.deadline || deadlineFromInput(o.deadline) * 1000n < BigInt(Date.now() + 10 * 60_000);
+  // 마감은 지금보다 뒤이기만 하면 된다 (최소 시간 제한 없음)
+  const deadlineTooSoon = !o.deadline || deadlineFromInput(o.deadline) * 1000n <= BigInt(Date.now());
   const invalid = o.price <= 0 || o.minPeople < 2 || o.perUser < 1 || deadlineTooSoon;
 
   const openGroup = async () => {
@@ -416,8 +416,8 @@ function ProductRow({ p, seller }: { p: ApiProduct; seller: Seller }) {
             <Field label="1인 최대 (개)">
               <input className="input" type="number" min={1} value={o.perUser || ""} onChange={(e) => setO({ ...o, perUser: Number(e.target.value) })} />
             </Field>
-            <Field label="마감 일시" hint={deadlineTooSoon ? "10분 뒤 이후로 골라 주세요" : undefined}>
-              <input className="input" type="datetime-local" min={earliestDeadlineInput(10)} value={o.deadline} onChange={(e) => setO({ ...o, deadline: e.target.value })} />
+            <Field label="마감 일시" hint={deadlineTooSoon ? "지금보다 뒤로 골라 주세요" : undefined}>
+              <input className="input" type="datetime-local" min={earliestDeadlineInput(0)} value={o.deadline} onChange={(e) => setO({ ...o, deadline: e.target.value })} />
             </Field>
           </div>
           <Field label="협찬 인플루언서 (선택)" hint="SNS 인증을 마친 인플루언서만 고를 수 있어요. 인플루언서가 수락하면 '광고 · 협찬' 배지가 붙어요">

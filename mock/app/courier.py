@@ -1,4 +1,4 @@
-"""mock 택배사: 운송장 생성·조회. 생성 후 delivery_seconds가 지나면 자동으로 배송 완료 (데모용)"""
+"""mock 택배사: 운송장 생성·조회. delivery_seconds가 0보다 크면 생성 후 그 시간이 지나 자동으로 배송 완료, 0이면 /deliver로만 완료 (데모용)"""
 
 import secrets
 import time
@@ -34,7 +34,9 @@ def track(no: str):
     sh = store.table("shipments").get(no)
     if not sh:
         raise HTTPException(404, "운송장이 없어요")
-    if not sh["deliveredAt"] and time.time() * 1000 - sh["createdAt"] > settings().delivery_seconds * 1000:
+    auto_delivery = settings().delivery_seconds > 0
+    waited_long_enough = time.time() * 1000 - sh["createdAt"] > settings().delivery_seconds * 1000
+    if not sh["deliveredAt"] and auto_delivery and waited_long_enough:
         sh["deliveredAt"] = sh["createdAt"] + settings().delivery_seconds * 1000
         store.save()
     return {**sh, "status": "delivered" if sh["deliveredAt"] else "in_transit"}
