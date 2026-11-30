@@ -408,13 +408,13 @@ function ProductRow({ p, seller }: { p: ApiProduct; seller: Seller }) {
         <div className="mt-4 flex flex-col gap-4 border-t border-line pt-4">
           <div className="grid gap-3 sm:grid-cols-4">
             <Field label="최대 가격 (원)" hint="실제 가격이 낮으면 차액 환불">
-              <input className="input" type="number" min={1} value={o.price} onChange={(e) => setO({ ...o, price: Number(e.target.value) })} />
+              <input className="input" type="number" min={1} value={o.price || ""} onChange={(e) => setO({ ...o, price: Number(e.target.value) })} />
             </Field>
             <Field label="최소 인원 (명)">
-              <input className="input" type="number" min={2} value={o.minPeople} onChange={(e) => setO({ ...o, minPeople: Number(e.target.value) })} />
+              <input className="input" type="number" min={2} value={o.minPeople || ""} onChange={(e) => setO({ ...o, minPeople: Number(e.target.value) })} />
             </Field>
             <Field label="1인 최대 (개)">
-              <input className="input" type="number" min={1} value={o.perUser} onChange={(e) => setO({ ...o, perUser: Number(e.target.value) })} />
+              <input className="input" type="number" min={1} value={o.perUser || ""} onChange={(e) => setO({ ...o, perUser: Number(e.target.value) })} />
             </Field>
             <Field label="마감 일시" hint={deadlineTooSoon ? "10분 뒤 이후로 골라 주세요" : undefined}>
               <input className="input" type="datetime-local" min={earliestDeadlineInput(10)} value={o.deadline} onChange={(e) => setO({ ...o, deadline: e.target.value })} />

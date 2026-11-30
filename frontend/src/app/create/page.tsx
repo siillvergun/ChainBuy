@@ -287,10 +287,10 @@ function ProposalForm() {
         </div>
         <div className="grid grid-cols-2 gap-3">
           <Field label="최소 인원 (명)" hint="마감 때 이만큼 모이면 성사">
-            <input className="input" type="number" min={2} required value={f.minParticipants} onChange={(e) => setF({ ...f, minParticipants: Number(e.target.value) })} />
+            <input className="input" type="number" min={2} required value={f.minParticipants || ""} onChange={(e) => setF({ ...f, minParticipants: Number(e.target.value) })} />
           </Field>
           <Field label="1인 최대 (개)">
-            <input className="input" type="number" min={1} required value={f.maxPerUser} onChange={(e) => setF({ ...f, maxPerUser: Number(e.target.value) })} />
+            <input className="input" type="number" min={1} required value={f.maxPerUser || ""} onChange={(e) => setF({ ...f, maxPerUser: Number(e.target.value) })} />
           </Field>
         </div>
         <Field label="마감 일시" hint="이때 최소 인원이 안 되면 전액 환불">
