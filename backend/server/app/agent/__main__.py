@@ -6,7 +6,7 @@
 에이전트를 껐다 켜도 이어서 진행된다. 에이전트가 할 수 있는 일은 컨트랙트가 정한 범위
 (등록된 결제 대상·한도 안 결제, 1회)로 제한되고, 결제는 담당자 승인 뒤에만 가능하다.
 
-  모집 중      → 마감됐거나 목표가 차면 finalize
+  모집 중      → 마감 시각(블록 시각 기준)이 지나면 finalize
   확인 대기    → 상품 확인(가격·재고·옵션) → submitCheck / 조건이 안 맞으면 cancel
                → 승인 기한 7일이 지나면 cancel
   승인됨       → 경로 A: payListed
@@ -24,7 +24,7 @@ from eth_utils import keccak
 from sqlalchemy import select
 
 from ..auth import now_ms
-from ..chain import call, group_count, id_hash, onchain_group, participant
+from ..chain import call, group_count, id_hash, latest_block_timestamp, onchain_group, participant
 from ..config import settings
 from ..db import SessionLocal
 from ..eth_tx import calldata, participants, send
@@ -33,7 +33,8 @@ from .reader import read_product
 
 UNIT = 10**6  # 토큰 소수점 6자리 (화면 단위 원)
 DAY_MS = 86_400_000
-CARD_RETURN_WINDOW_MS = 3 * DAY_MS  # 컨트랙트 CARD_RETURN_WINDOW와 같음
+CARD_RETURN_WINDOW_MS = 3 * DAY_MS
+FINALIZE_FALLBACK_SECONDS = 60  # 블록이 안 생기는 체인(로컬)에서 서버 시계로 마감 판정할 때 둘 여유  # 컨트랙트 CARD_RETURN_WINDOW와 같음
 STATUS = ["OPEN", "FAILED", "PENDING_CHECK", "CANCELLED", "APPROVED", "PAID", "SHIPPED", "COMPLETED"]
 
 
@@ -69,7 +70,13 @@ def mock(method: str, path: str, **kw):
 
 def on_open(gid: int, g: dict) -> None:
     """마감 시각이 지나면 마감 판정. 최소 인원 이상이면 상품 확인 단계, 아니면 전액 환불"""
-    if g["deadline"] > time.time():
+    # 컨트랙트는 block.timestamp로 마감을 확인한다. 최신 블록 시각은 실제 시각보다 조금 늦을 수 있어서
+    # 서버 시계로 판단하면 마감 직후 finalize가 되돌려진다(revert) → 최신 블록 시각과 비교한다
+    chain_passed_deadline = latest_block_timestamp() >= g["deadline"]
+    # 로컬 체인은 거래가 없으면 블록이 안 생겨 블록 시각이 멈춰 있다. 마감 후 충분히 지났으면
+    # 새로 만들어질 블록의 시각도 마감 이후이므로 보낸다
+    clock_long_past_deadline = time.time() >= g["deadline"] + FINALIZE_FALLBACK_SECONDS
+    if not chain_passed_deadline and not clock_long_past_deadline:
         return
     h = tx("finalize", ["uint256"], [gid])
     enough_people = g["participantCount"] >= g["minParticipants"]

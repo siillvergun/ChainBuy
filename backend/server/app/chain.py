@@ -49,6 +49,18 @@ def call(name: str, *args):
     return decode(out_types, bytes.fromhex(res["result"][2:])), f["outputs"]
 
 
+def latest_block_timestamp() -> int:
+    """최신 블록 시각 (unix 초). 컨트랙트의 block.timestamp 기준으로 마감을 판단할 때 쓴다"""
+    res = httpx.post(
+        settings().rpc_url,
+        json={"jsonrpc": "2.0", "id": 1, "method": "eth_getBlockByNumber", "params": ["latest", False]},
+        timeout=10,
+    ).json()
+    if "error" in res:
+        raise RuntimeError(res["error"].get("message", "블록 조회 실패"))
+    return int(res["result"]["timestamp"], 16)
+
+
 REVIEWER_ROLE = "0x" + keccak(text="REVIEWER_ROLE").hex()
 SELLER_MANAGER_ROLE = "0x" + keccak(text="SELLER_MANAGER_ROLE").hex()
 
