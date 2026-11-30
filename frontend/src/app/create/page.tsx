@@ -15,7 +15,10 @@ function defaultMaxPrice(currentPrice: number) {
   return Math.ceil((currentPrice * 1.1) / 100) * 100;
 }
 
-type Quote = { price: number; inStock: boolean };
+type Quote = { name: string; category: string; options: string[]; price: number; inStock: boolean };
+
+/** 이 시간이 지나도 답이 없으면 "쇼핑몰 서버가 깨어나는 중" 안내를 보여 준다 */
+const SLOW_QUOTE_MS = 3000;
 
 /**
  * 공동구매 열기
@@ -78,37 +81,56 @@ function ProposalForm() {
   }
   const allowed = f.url.startsWith("https://") && ALLOWED.some((d) => host === d || host.endsWith(`.${d}`));
 
-  // 현재 가격은 제안자가 쓰지 않고, 링크를 넣으면 쇼핑몰에서 읽어 온다
+  // 상품명·옵션·현재 가격은 제안자가 쓰지 않고, 링크를 넣으면 쇼핑몰에서 읽어 온다
   const [quote, setQuote] = useState<Quote | null>(null);
   const [quoteError, setQuoteError] = useState<string | null>(null);
   const [quoting, setQuoting] = useState(false);
+  const [quoteSlow, setQuoteSlow] = useState(false);
+  const [retryCount, setRetryCount] = useState(0);
 
   useEffect(() => {
     setQuote(null);
     setQuoteError(null);
+    setQuoting(false);
+    setQuoteSlow(false);
     if (!allowed) return;
     let cancelled = false;
+    let slowTimer: ReturnType<typeof setTimeout> | undefined;
     // 입력이 멈춘 뒤 0.5초 후에 한 번만 조회한다
     const timer = setTimeout(async () => {
       setQuoting(true);
+      slowTimer = setTimeout(() => setQuoteSlow(true), SLOW_QUOTE_MS);
       try {
         const q = await api<Quote>("/proposals/preview", { token: session!.token, body: { url: f.url } });
         if (cancelled) return;
         setQuote(q);
-        setF((prev) => ({ ...prev, currentPrice: q.price, maxPrice: defaultMaxPrice(q.price) }));
+        setF((prev) => ({
+          ...prev,
+          name: q.name,
+          category: q.category,
+          option: q.options[0] ?? "",
+          currentPrice: q.price,
+          maxPrice: defaultMaxPrice(q.price),
+        }));
       } catch (err) {
         if (!cancelled) setQuoteError((err as Error).message);
       } finally {
-        if (!cancelled) setQuoting(false);
+        clearTimeout(slowTimer);
+        if (!cancelled) {
+          setQuoting(false);
+          setQuoteSlow(false);
+        }
       }
     }, 500);
     return () => {
       cancelled = true;
       clearTimeout(timer);
+      clearTimeout(slowTimer);
     };
-  }, [f.url, allowed, session]);
+  }, [f.url, allowed, session, retryCount]);
 
-  const currentPriceText = quoting ? "가격 읽는 중…" : quote ? `${quote.price.toLocaleString()}원` : "링크를 넣으면 자동으로 채워져요";
+  const fromMall = (value: string) => (quoting ? "쇼핑몰에서 읽는 중…" : quote ? value : "링크를 넣으면 자동으로 채워져요");
+  const currentPriceText = fromMall(quote ? `${quote.price.toLocaleString()}원` : "");
   const maxPriceTooLow = quote !== null && f.maxPrice < quote.price;
 
   const submit = async (e: React.FormEvent) => {
@@ -149,12 +171,20 @@ function ProposalForm() {
           {allowed ? `${host} — 허용된 쇼핑몰이에요` : "허용되지 않은 링크예요. 허용 쇼핑몰의 https 링크만 제안할 수 있어요."}
         </Notice>
       )}
-      {quoteError && <Notice tone="error">{quoteError}</Notice>}
+      {quoteSlow && <Notice>쇼핑몰 서버가 쉬고 있었다면 깨어나는 데 1분쯤 걸려요. 잠시만 기다려 주세요.</Notice>}
+      {quoteError && (
+        <Notice tone="error">
+          {quoteError}{" "}
+          <button type="button" className="font-bold underline" onClick={() => setRetryCount((n) => n + 1)}>
+            다시 시도
+          </button>
+        </Notice>
+      )}
       {quote && !quote.inStock && <Notice tone="error">지금 이 상품은 품절이에요.</Notice>}
 
       <div className="grid gap-4 sm:grid-cols-2">
-        <Field label="상품명">
-          <input className="input" required value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} placeholder="대용량 세탁 세제 4L 4개" />
+        <Field label="상품명" hint="쇼핑몰 상품명 · 수정 불가">
+          <input className="input bg-[#F4F4F2] text-[#4A4A4A]" readOnly tabIndex={-1} value={fromMall(f.name)} />
         </Field>
         <Field label="카테고리">
           <select className="input" value={f.category} onChange={(e) => setF({ ...f, category: e.target.value })}>
@@ -163,8 +193,13 @@ function ProposalForm() {
             ))}
           </select>
         </Field>
-        <Field label="옵션" hint="담당자·AI가 이 옵션으로 결제해요">
-          <input className="input" required value={f.option} onChange={(e) => setF({ ...f, option: e.target.value })} placeholder="무향 · 4개" />
+        <Field label="옵션" hint="쇼핑몰 옵션 중에서 골라요 · 담당자·AI가 이 옵션으로 결제해요">
+          <select className="input" required disabled={!quote} value={f.option} onChange={(e) => setF({ ...f, option: e.target.value })}>
+            {!quote && <option value="">{fromMall("")}</option>}
+            {quote?.options.map((option) => (
+              <option key={option}>{option}</option>
+            ))}
+          </select>
         </Field>
         <div className="grid grid-cols-2 gap-3">
           <Field label="현재 가격" hint="쇼핑몰 가격 · 수정 불가">

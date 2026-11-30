@@ -131,16 +131,18 @@ async function main() {
   // ── 외부 상품 제안 플로우 ──
   const externalUrl = "https://www.coupang.com/vp/products/123456";
   r = await api("/proposals/preview", { token: proposer.token, body: { url: externalUrl } });
-  check("링크로 현재 가격 조회", r.status === 200 && r.data.price > 0, `${r.data?.price}`);
+  check("링크로 상품명·옵션·현재 가격 조회", r.status === 200 && r.data.price > 0 && r.data.name && r.data.options?.length > 0, `${r.data?.name} ${r.data?.price}`);
   const mallPrice: number = r.data.price;
+  const mallName: string = r.data.name;
+  const mallOption: string = r.data.options[0];
   r = await api("/proposals/preview", { token: proposer.token, body: { url: "https://evil-mall.com/item/1" } });
   check("허용되지 않은 링크는 가격 조회 거부", r.status === 400);
 
   const proposal = {
     url: externalUrl,
-    name: "대용량 세탁 세제 4L 4개",
+    name: "아무 이름", // 서버가 무시하고 쇼핑몰 상품명을 쓴다
     category: "생활",
-    option: "무향 · 4개",
+    option: mallOption,
     currentPrice: 1, // 서버가 무시하고 쇼핑몰 가격을 쓴다
     maxPrice: mallPrice + 2000,
     targetQty: 10,
@@ -152,9 +154,12 @@ async function main() {
   check("허용되지 않은 쇼핑몰 링크 거부", r.status === 400, r.data?.error);
   r = await api("/proposals", { token: proposer.token, body: { ...proposal, url: "http://www.coupang.com/vp/products/1" } });
   check("https 아닌 링크 거부", r.status === 400);
+  r = await api("/proposals", { token: proposer.token, body: { ...proposal, option: "쇼핑몰에 없는 옵션" } });
+  check("쇼핑몰에 없는 옵션 거부", r.status === 400, r.data?.error);
   r = await api("/proposals", { token: proposer.token, body: proposal });
   check("외부 상품 제안 → 대기", r.status === 201 && r.data.status === "pending", `${r.status}`);
   check("현재 가격은 쇼핑몰 가격으로 저장", r.data?.currentPrice === mallPrice, `${r.data?.currentPrice}`);
+  check("상품명은 쇼핑몰 상품명으로 저장", r.data?.name === mallName, r.data?.name);
   const prop = r.data;
 
   r = await api(`/admin/proposals/${prop.id}/approve`, { token: reviewer.token, body: { groupId: Number(listedId) } });
