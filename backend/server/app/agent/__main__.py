@@ -165,6 +165,11 @@ def buy_with_card(gid: int, g: dict) -> None:
             return
     pr, p = _proposal_for(gid)
     card = mock("POST", "/card/api/cards", json={"groupId": gid})
+    # 앞선 시도에서 주문은 됐는데 응답을 못 받았으면(시간 초과) 다시 주문하지 않고 이어서 처리한다
+    previous_orders = mock("GET", "/shop/api/orders", params={"groupId": gid})
+    if previous_orders:
+        finish_card_order(gid, card, previous_orders[0])
+        return
     item = mock("POST", "/shop/api/lookup", json={"url": p.url, "name": p.name, "option": p.option, "price": p.original_price})
     try:
         order = mock(
@@ -176,8 +181,14 @@ def buy_with_card(gid: int, g: dict) -> None:
         closed = mock("POST", f"/card/api/cards/{card['cardId']}/close")
         log(gid, "cancel", f"쇼핑몰 주문 실패 → 카드 전액 반환, 공구 취소·전액 환불: {e}", {"returned": closed.get("returned")})
         return
-    closed = mock("POST", f"/card/api/cards/{card['cardId']}/close")
-    log(gid, "order", f"쇼핑몰 주문 {order['orderId']} · {order['amount']:,}원 결제 · 잔액 {closed['returned']:,}원 반환", {"orderId": order["orderId"], "amount": order["amount"]})
+    finish_card_order(gid, card, order)
+
+
+def finish_card_order(gid: int, card: dict, order: dict) -> None:
+    """주문 뒤: 카드 폐기(잔액 반환, 이미 했으면 건너뜀) → 택배 운송장 등록"""
+    closed = mock("POST", f"/card/api/cards/{card['cardId']}/close")  # 이미 폐기된 카드면 그대로 돌려준다
+    returned = closed.get("returned") or 0
+    log(gid, "order", f"쇼핑몰 주문 {order['orderId']} · {order['amount']:,}원 결제 · 잔액 {returned:,}원 반환", {"orderId": order["orderId"], "amount": order["amount"]})
     shipment = mock("POST", "/courier/api/shipments", json={"groupId": gid})
     with SessionLocal() as db:
         db.add(Shipment(group_id=gid, tracking_no=shipment["trackingNo"], carrier="mock", registered_by="agent", order_id=order["orderId"], created_at=now_ms()))
@@ -197,6 +208,10 @@ def on_paid(gid: int, g: dict) -> None:
         return
     with SessionLocal() as db:
         sh = db.get(Shipment, gid)
+    if not sh and g["kind"] == 1:
+        # 외부 상품: 카드 잔액은 반환됐는데 운송장이 없으면, 주문 응답을 놓친 경우라 이어서 처리한다
+        buy_with_card(gid, g)
+        return
     if not sh:
         return  # 입점 상품: 판매자가 운송장을 등록할 때까지 대기
     if g["orderHash"] == "0x" + "00" * 32:

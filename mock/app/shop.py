@@ -220,6 +220,15 @@ def order(body: OrderIn):
     return store.table("orders")[oid]
 
 
+@router.get("/api/orders")
+def orders_for_group(groupId: int):
+    """공구 번호로 주문 찾기 (주문 카드가 그 공구용으로 발급된 것). 에이전트가 주문 응답을 놓쳤을 때 이어서 처리하려고 쓴다"""
+    cards = store.table("cards")
+    group_card_ids = {cid for cid, c in cards.items() if c.get("groupId") == groupId}
+    found = [o for o in store.table("orders").values() if o.get("cardId") in group_card_ids and o.get("status") == "ordered"]
+    return sorted(found, key=lambda o: o["createdAt"])
+
+
 @router.post("/api/orders/{oid}/cancel")
 def cancel_order(oid: str):
     """데모 조작: 주문 취소 → 결제 금액을 카드로 환불 → 카드 발급사가 컨트랙트로 돌려준다 (PB-06)"""
