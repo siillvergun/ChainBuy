@@ -127,7 +127,7 @@ def like_add(group_id: int, user: CurrentUser = AUTH, db: Session = DB):
     if group_id <= 0:
         raise ApiError(400, "공구 번호가 올바르지 않아요.")
     g = onchain_group(group_id)
-    if not g or g["targetQty"] == 0:
+    if not g or g["minParticipants"] == 0:
         raise ApiError(404, "공구를 찾을 수 없어요.")
     db.execute(insert(Like).values(address=user.address, group_id=group_id, created_at=now_ms()).on_conflict_do_nothing())
     return {"groupId": group_id, "liked": True}

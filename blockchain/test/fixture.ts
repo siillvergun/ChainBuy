@@ -47,12 +47,12 @@ export async function deployFixture() {
     await token.connect(u).approve(cbAddr, ethers.MaxUint256);
   }
 
-  async function params(overrides: Partial<{ maxPrice: bigint; targetQty: number; maxPerUser: number; days: bigint }> = {}) {
+  async function params(overrides: Partial<{ maxPrice: bigint; minParticipants: number; maxPerUser: number; days: bigint }> = {}) {
     const now = BigInt(await time.latest());
     return {
       productHash: ethers.id("https://example.com/product/1"),
       maxPrice: overrides.maxPrice ?? MAX_PRICE,
-      targetQty: overrides.targetQty ?? 3,
+      minParticipants: overrides.minParticipants ?? 3,
       maxPerUser: overrides.maxPerUser ?? 2,
       deadline: now + (overrides.days ?? 3n) * DAY,
     };
@@ -68,11 +68,13 @@ export async function deployFixture() {
     return await chainBuy.groupCount();
   }
 
-  /** 3명이 1개씩 참여 → 목표 달성 → 확인 대기 */
+  /** 3명이 1개씩 참여 → 마감 시각이 지남 → 최소 인원 달성 → 확인 대기 */
   async function fillAndFinalize(id: bigint) {
     for (const u of [alice, bob, carol]) {
       await chainBuy.connect(u).deposit(id, 1, ethers.id(`addr:${u.address}`));
     }
+    const deadline = (await chainBuy.getGroup(id)).deadline;
+    if (BigInt(await time.latest()) < deadline) await time.increaseTo(deadline);
     await chainBuy.finalize(id);
   }
 

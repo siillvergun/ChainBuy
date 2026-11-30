@@ -12,7 +12,7 @@ import { CategoryRail } from "@/components/CategoryRail";
 export default function Home() {
   const { groups, isLoading, error } = useGroups();
   const open = useMemo(() => groups.filter((g) => g.statusName === "OPEN"), [groups]);
-  const popular = useMemo(() => [...open].sort((a, b) => b.totalQty / b.targetQty - a.totalQty / a.targetQty).slice(0, 8), [open]);
+  const popular = useMemo(() => [...open].sort((a, b) => b.participantCount / b.minParticipants - a.participantCount / a.minParticipants).slice(0, 8), [open]);
   const today = useMemo(() => open.filter((g) => isClosingToday(g.deadline)).slice(0, 4), [open]);
   const listed = useMemo(() => open.filter((g) => g.isListed).slice(0, 4), [open]);
 

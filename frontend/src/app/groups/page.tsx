@@ -55,7 +55,7 @@ function GroupList() {
     if (today) l = l.filter((g) => isClosingToday(g.deadline));
     if (q) l = l.filter((g) => g.product?.name.includes(q));
     const s = [...l];
-    if (sort === "popular") s.sort((a, b) => b.totalQty / b.targetQty - a.totalQty / a.targetQty);
+    if (sort === "popular") s.sort((a, b) => b.participantCount / b.minParticipants - a.participantCount / a.minParticipants);
     if (sort === "deadline") s.sort((a, b) => Number(a.deadline - b.deadline));
     if (sort === "new") s.sort((a, b) => Number(b.id - a.id));
     return s;

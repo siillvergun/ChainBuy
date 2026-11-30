@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { GroupView, discountRate, remaining, won, STATUS_LABEL } from "@/lib/groups";
+import { GroupView, discountRate, peoplePercent, remaining, won, STATUS_LABEL } from "@/lib/groups";
 import { ProductThumb } from "./ProductThumb";
 import { SponsorBadge } from "./SponsorBadge";
 import { LikeButton } from "./LikeButton";
@@ -9,7 +9,7 @@ import { useSponsorTags } from "@/lib/hooks";
 
 export function GroupCard({ g, rank }: { g: GroupView; rank?: number }) {
   const rate = discountRate(g.product, g.maxPrice);
-  const pct = Math.min(100, Math.round((g.totalQty / g.targetQty) * 100));
+  const pct = peoplePercent(g);
   const open = g.statusName === "OPEN";
   const tags = useSponsorTags().get(Number(g.id));
 
@@ -47,7 +47,7 @@ export function GroupCard({ g, rank }: { g: GroupView; rank?: number }) {
         </div>
         <div className="flex justify-between text-xs">
           <span className="font-bold text-accent">
-            {g.totalQty}/{g.targetQty}개 모임
+            {g.participantCount}/{g.minParticipants}명 모임
           </span>
           {open && <span className="text-muted">{remaining(g.deadline)}</span>}
         </div>

@@ -30,51 +30,49 @@ async function main() {
   }
 
   const now = await time.latest();
+  // min: 최소 참여 인원, people: 참여시킬 사람 수 (buyers 11명 이내), hours: 마감까지 남은 시간
+  // done: 결제·배송까지 진행해 둘 공구 (마감을 20초 뒤로 잡고 체인 시간을 그만큼만 넘긴다)
   const plan = [
-    { target: 30, fill: 24, hours: 50 },
-    { target: 20, fill: 17, hours: 10 },
-    { target: 15, fill: 6, hours: 70 },
-    { target: 10, fill: 8, hours: 20 },
-    { target: 25, fill: 11, hours: 90 },
-    { target: 12, fill: 3, hours: 30 },
-    { target: 40, fill: 31, hours: 60 },
-    { target: 10, fill: 10, hours: 40 }, // 목표 달성 → 결제·배송까지 진행
-    { target: 20, fill: 9, hours: 80 },
-    { target: 30, fill: 22, hours: 15 },
-    { target: 15, fill: 12, hours: 45 },
-    { target: 20, fill: 5, hours: 100 },
-    { target: 12, fill: 10, hours: 22 },
-    { target: 25, fill: 14, hours: 65 },
-    { target: 20, fill: 16, hours: 35 },
-    { target: 30, fill: 7, hours: 120 },
+    { min: 10, people: 8, hours: 50 },
+    { min: 8, people: 7, hours: 10 },
+    { min: 6, people: 3, hours: 70 },
+    { min: 5, people: 6, hours: 20 },
+    { min: 10, people: 4, hours: 90 },
+    { min: 6, people: 2, hours: 30 },
+    { min: 12, people: 11, hours: 60 },
+    { min: 5, people: 6, hours: 0, done: true },
+    { min: 8, people: 4, hours: 80 },
+    { min: 10, people: 9, hours: 15 },
+    { min: 6, people: 5, hours: 45 },
+    { min: 8, people: 2, hours: 100 },
+    { min: 5, people: 5, hours: 22 },
+    { min: 10, people: 6, hours: 65 },
+    { min: 8, people: 7, hours: 35 },
+    { min: 12, people: 3, hours: 120 },
   ];
 
   for (let i = 0; i < catalog.products.length && i < plan.length; i++) {
     const p = catalog.products[i];
     const c = plan[i];
+    const deadline = c.done ? (await time.latest()) + 20 : now + c.hours * 3600;
     await (
       await cb.connect(seller).createListedGroup(ethers.id(p.seller), {
         productHash: ethers.id(p.id),
         maxPrice: won(p.price),
-        targetQty: c.target,
+        minParticipants: c.min,
         maxPerUser: 3,
-        deadline: now + c.hours * 3600,
+        deadline,
       })
     ).wait();
     const id = await cb.groupCount();
 
-    let left = c.fill;
-    for (let b = 0; left > 0; b = (b + 1) % buyers.length) {
-      const mine = await cb.getParticipant(id, buyers[b].address);
-      const roomForBuyer = 3 - Number(mine.qty); // 1인 최대 3개
-      // 남은 자리만큼만 넣는다 (꽉 찬 사람을 건너뛰기만 하면 남은 수량을 못 채워 끝나지 않을 수 있음)
-      const q = Math.min(left, 1 + ((b + i) % 3), roomForBuyer);
-      if (q <= 0) continue;
-      await (await cb.connect(buyers[b]).deposit(id, q, ethers.id(`addr:${buyers[b].address}`))).wait();
-      left -= q;
+    for (let b = 0; b < c.people; b++) {
+      const qty = 1 + ((b + i) % 3); // 1인 최대 3개
+      await (await cb.connect(buyers[b]).deposit(id, qty, ethers.id(`addr:${buyers[b].address}`))).wait();
     }
 
-    if (c.fill === c.target) {
+    if (c.done) {
+      if ((await time.latest()) < deadline) await time.increaseTo(deadline);
       await (await cb.finalize(id)).wait();
       await (await cb.connect(agent).submitCheck(id, won(Math.round(p.price * 0.95)), ethers.id("check"))).wait();
       await (await cb.connect(reviewer).approve(id)).wait();
@@ -82,7 +80,7 @@ async function main() {
       await (await cb.connect(agent).submitOrderProof(id, ethers.id(`order:${id}`))).wait();
       await (await cb.connect(agent).markShipped(id)).wait();
     }
-    console.log(`#${id} ${p.name} ${c.fill}/${c.target}`);
+    console.log(`#${id} ${p.name} ${c.people}/${c.min}명`);
   }
 }
 

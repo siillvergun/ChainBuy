@@ -170,8 +170,8 @@ describe("05. 공격 시나리오 · 관리자 · 긴급 정지", () => {
 
     it("정지 중에도 참여 취소·환불·수수료 지급은 된다", async () => {
       const f = await loadFixture(deployFixture);
-      // 참여 취소
-      const open = await f.createListed();
+      // 참여 취소 (아래 공구가 마감된 뒤에도 모집 중이도록 마감을 더 길게)
+      const open = await f.createListed({ days: 10n });
       await f.chainBuy.connect(f.alice).deposit(open, 1, ethers.ZeroHash);
 
       // 수수료 지급까지 갈 공구

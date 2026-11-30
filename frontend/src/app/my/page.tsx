@@ -204,7 +204,7 @@ function MyProposals() {
             <div className="min-w-[200px] flex-1">
               <strong className="text-[15px] font-medium">{p.name}</strong>
               <p className="text-sm text-muted">
-                최대 {p.maxPrice.toLocaleString()}원 · 목표 {p.targetQty}개{p.rejectReason && ` · 거절 사유: ${p.rejectReason}`}
+                최대 {p.maxPrice.toLocaleString()}원 · 최소 {p.minParticipants}명{p.rejectReason && ` · 거절 사유: ${p.rejectReason}`}
               </p>
             </div>
             {p.groupId && (

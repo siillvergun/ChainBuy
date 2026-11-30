@@ -49,9 +49,10 @@ export type OnchainGroup = {
   feeBps: number;
   productHash: `0x${string}`;
   maxPrice: bigint;
-  targetQty: number;
+  minParticipants: number;
   maxPerUser: number;
   totalQty: number;
+  participantCount: number;
   settledQty: number;
   deadline: bigint;
   pendingSince: bigint;
@@ -128,6 +129,12 @@ export function remaining(deadline: bigint, now = Date.now()): string {
   if (d > 0) return `${d}일 ${h}시간 남음`;
   if (h > 0) return `${h}시간 ${m}분 남음`;
   return `${m}분 남음`;
+}
+
+/** 최소 인원 대비 모인 비율 (0~100, 넘어도 100) */
+export function peoplePercent(g: Pick<OnchainGroup, "participantCount" | "minParticipants">): number {
+  if (g.minParticipants === 0) return 0;
+  return Math.min(100, Math.round((g.participantCount / g.minParticipants) * 100));
 }
 
 export function shortAddr(a?: string): string {

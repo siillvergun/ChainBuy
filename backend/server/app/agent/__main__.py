@@ -68,9 +68,13 @@ def mock(method: str, path: str, **kw):
 
 
 def on_open(gid: int, g: dict) -> None:
-    if g["totalQty"] == g["targetQty"] or g["deadline"] * 1000 <= time.time() * 1000:
-        h = tx("finalize", ["uint256"], [gid])
-        log(gid, "finalize", "목표 달성 → 상품 확인 단계" if g["totalQty"] == g["targetQty"] else "마감 → 목표 미달이면 전액 환불", tx=h)
+    """마감 시각이 지나면 마감 판정. 최소 인원 이상이면 상품 확인 단계, 아니면 전액 환불"""
+    if g["deadline"] > time.time():
+        return
+    h = tx("finalize", ["uint256"], [gid])
+    enough_people = g["participantCount"] >= g["minParticipants"]
+    message = "최소 인원 달성 → 상품 확인 단계" if enough_people else "최소 인원 미달 → 전액 환불"
+    log(gid, "finalize", message, tx=h)
 
 
 def check_listed(gid: int, g: dict) -> dict:

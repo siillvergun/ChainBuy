@@ -61,9 +61,8 @@ describe("01. 공구 생성 · 참여 · 마감 · 미달 환불", () => {
       const base = await params();
       const bad = [
         { ...base, maxPrice: 0n },
-        { ...base, targetQty: 0 },
+        { ...base, minParticipants: 0 },
         { ...base, maxPerUser: 0 },
-        { ...base, maxPerUser: base.targetQty + 1 },
         { ...base, deadline: BigInt(await time.latest()) },
       ];
       for (const p of bad) {
@@ -103,9 +102,9 @@ describe("01. 공구 생성 · 참여 · 마감 · 미달 환불", () => {
       expect(p.deposited).to.equal(20_000n);
     });
 
-    it("1인 한도·목표 수량·마감을 넘는 참여는 거부한다 (DEP-03)", async () => {
-      const { chainBuy, alice, bob, carol, createListed } = await loadFixture(deployFixture);
-      const id = await createListed(); // target 3, 1인 최대 2
+    it("1인 한도·마감을 넘는 참여는 거부한다 (DEP-03)", async () => {
+      const { chainBuy, alice, bob, carol, mallory, createListed } = await loadFixture(deployFixture);
+      const id = await createListed(); // 최소 3명, 1인 최대 2
       await expect(chainBuy.connect(alice).deposit(id, 3, ethers.ZeroHash)).to.be.revertedWithCustomError(
         chainBuy,
         "QtyLimit"
@@ -119,11 +118,11 @@ describe("01. 공구 생성 · 참여 · 마감 · 미달 환불", () => {
         chainBuy,
         "QtyLimit"
       );
-      await chainBuy.connect(bob).deposit(id, 1, ethers.ZeroHash);
-      await expect(chainBuy.connect(carol).deposit(id, 1, ethers.ZeroHash)).to.be.revertedWithCustomError(
-        chainBuy,
-        "QtyLimit"
-      );
+      // 모집 상한은 없다: 최소 인원을 넘어도 마감 전이면 계속 참여할 수 있다
+      for (const u of [bob, carol, mallory]) await chainBuy.connect(u).deposit(id, 2, ethers.ZeroHash);
+      const g = await chainBuy.getGroup(id);
+      expect(g.participantCount).to.equal(4);
+      expect(g.totalQty).to.equal(8);
 
       const id2 = await createListed();
       await time.increase(3n * DAY);
@@ -142,7 +141,9 @@ describe("01. 공구 생성 · 참여 · 마감 · 미달 환불", () => {
         [alice, chainBuy],
         [20_000n, -20_000n]
       );
-      expect((await chainBuy.getGroup(id)).totalQty).to.equal(0);
+      const g = await chainBuy.getGroup(id);
+      expect(g.totalQty).to.equal(0);
+      expect(g.participantCount).to.equal(0);
       await expect(chainBuy.connect(alice).withdraw(id)).to.be.revertedWithCustomError(chainBuy, "NotParticipant");
     });
 
@@ -156,7 +157,7 @@ describe("01. 공구 생성 · 참여 · 마감 · 미달 환불", () => {
   });
 
   describe("마감·미달 환불", () => {
-    it("목표 수량이 다 차면 마감 전이라도 확인 대기로 넘어간다 (RF-01)", async () => {
+    it("마감 시각에 최소 인원 이상이면 확인 대기로 넘어간다 (RF-01)", async () => {
       const { chainBuy, createListed, fillAndFinalize } = await loadFixture(deployFixture);
       const id = await createListed();
       await fillAndFinalize(id);
@@ -165,11 +166,20 @@ describe("01. 공구 생성 · 참여 · 마감 · 미달 환불", () => {
       expect(g.pendingSince).to.be.greaterThan(0n);
     });
 
-    it("마감 전이고 목표 미달이면 마감 판정을 할 수 없다", async () => {
-      const { chainBuy, alice, createListed } = await loadFixture(deployFixture);
+    it("최소 인원이 모였어도 마감 시각 전에는 마감 판정을 할 수 없다", async () => {
+      const { chainBuy, alice, bob, carol, createListed } = await loadFixture(deployFixture);
       const id = await createListed();
-      await chainBuy.connect(alice).deposit(id, 1, ethers.ZeroHash);
+      for (const u of [alice, bob, carol]) await chainBuy.connect(u).deposit(id, 1, ethers.ZeroHash);
       await expect(chainBuy.finalize(id)).to.be.revertedWithCustomError(chainBuy, "NotFinalizable");
+    });
+
+    it("수량이 많아도 인원이 최소에 못 미치면 실패한다", async () => {
+      const { chainBuy, alice, bob, createListed } = await loadFixture(deployFixture);
+      const id = await createListed();
+      await chainBuy.connect(alice).deposit(id, 2, ethers.ZeroHash);
+      await chainBuy.connect(bob).deposit(id, 2, ethers.ZeroHash);
+      await time.increase(3n * DAY);
+      await expect(chainBuy.finalize(id)).to.emit(chainBuy, "Finalized").withArgs(id, Status.FAILED);
     });
 
     it("마감 시각까지 미달이면 실패하고, 참여자는 전액 환불받는다 (RF-02)", async () => {

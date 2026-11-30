@@ -74,9 +74,10 @@ export type Proposal = {
   url: string;
   currentPrice: number;
   maxPrice: number;
-  targetQty: number;
+  minParticipants: number;
   maxPerUser: number;
-  days: number;
+  /** 마감 시각 (unix 초) */
+  deadline: number;
   reason: string;
   status: "pending" | "approved" | "rejected";
   rejectReason: string | null;

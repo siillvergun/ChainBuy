@@ -14,7 +14,7 @@ import { LikeButton } from "@/components/LikeButton";
 import { useSponsoredTx, useSmartAccount } from "@/lib/smartAccount";
 import { chainBuyAbi, chainBuyUsdAbi } from "@/lib/contracts.generated";
 import { CHAINBUY_ADDRESS, TOKEN_ADDRESS, activeChain } from "@/lib/config";
-import { GroupView, STATUS_LABEL, discountRate, remaining, toToken, unitDeposit, won } from "@/lib/groups";
+import { GroupView, STATUS_LABEL, discountRate, peoplePercent, remaining, toToken, unitDeposit, won } from "@/lib/groups";
 import { ProductThumb } from "@/components/ProductThumb";
 import { ChainNotice } from "@/components/States";
 
@@ -24,7 +24,7 @@ export default function GroupDetailPage({ params }: { params: Promise<{ id: stri
   const { group: g, isLoading, error, refetch } = useGroup(id);
 
   if (isLoading) return <div className="mx-auto max-w-page px-6 py-16 text-muted">불러오는 중…</div>;
-  if (error || !g || g.targetQty === 0)
+  if (error || !g || g.minParticipants === 0)
     return (
       <div className="mx-auto max-w-page px-4 py-16 md:px-6">
         <ChainNotice error={error} />
@@ -38,7 +38,7 @@ export default function GroupDetailPage({ params }: { params: Promise<{ id: stri
 function Detail({ g, refetch }: { g: GroupView; refetch: () => void }) {
   const tags = useSponsorTags().get(Number(g.id));
   const rate = discountRate(g.product, g.maxPrice);
-  const pct = Math.min(100, Math.round((g.totalQty / g.targetQty) * 100));
+  const pct = peoplePercent(g);
 
   return (
     <div className="mx-auto max-w-page px-4 py-8 md:px-6">
@@ -94,7 +94,7 @@ function Detail({ g, refetch }: { g: GroupView; refetch: () => void }) {
           <div className="rounded-lg border border-line p-4">
             <div className="flex justify-between text-sm">
               <strong className="text-accent">
-                {g.totalQty}/{g.targetQty}개 모임 ({pct}%)
+                {g.participantCount}/{g.minParticipants}명 모임 · {g.totalQty}개
               </strong>
               <span className="text-muted">{g.statusName === "OPEN" ? remaining(g.deadline) : STATUS_LABEL[g.statusName]}</span>
             </div>
@@ -116,8 +116,8 @@ function Detail({ g, refetch }: { g: GroupView; refetch: () => void }) {
             <Row label="최대 가격">
               <strong>{won(g.maxPrice)}</strong> / 개
             </Row>
-            <Row label="목표 수량">
-              {g.targetQty}개 · 1인 최대 {g.maxPerUser}개
+            <Row label="최소 인원">
+              {g.minParticipants}명 · 1인 최대 {g.maxPerUser}개
             </Row>
             <Row label="마감">{new Date(Number(g.deadline) * 1000).toLocaleString("ko-KR")}</Row>
             <Row label="플랫폼 수수료">
@@ -279,7 +279,7 @@ function Actions({ g, refetch }: { g: GroupView; refetch: () => void }) {
   const allowance = (tokenReads.data?.[1]?.result as bigint | undefined) ?? 0n;
 
   const myQty = participant?.qty ?? 0;
-  const left = Math.min(g.maxPerUser - myQty, g.targetQty - g.totalQty);
+  const left = g.maxPerUser - myQty;
   const total = unitDeposit(g) * BigInt(qty);
   const open = g.statusName === "OPEN" && Number(g.deadline) * 1000 > Date.now();
   const cb = { address: CHAINBUY_ADDRESS!, abi: chainBuyAbi } as const;
