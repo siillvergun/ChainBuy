@@ -19,9 +19,9 @@ export const activeChain = useSepolia ? sepolia : hardhat;
 
 /**
  * 목록에서 숨길 공구 번호. 체인 기록은 지울 수 없어서 화면에서만 뺀다.
- * Sepolia #1~#6은 시연 준비 중 만든 테스트 공구, #10은 #9와 같은 제안으로 두 번 만들어진 중복 공구 (주소로 직접 들어가면 볼 수 있다)
+ * Sepolia #1~#10은 시연 준비·리허설 중 만든 공구 (#10은 #9와 같은 제안으로 두 번 만들어진 중복) (주소로 직접 들어가면 볼 수 있다)
  */
-export const HIDDEN_GROUP_IDS: ReadonlySet<number> = new Set(useSepolia ? [1, 2, 3, 4, 5, 6, 10] : []);
+export const HIDDEN_GROUP_IDS: ReadonlySet<number> = new Set(useSepolia ? [1, 2, 3, 4, 5, 6, 7, 8, 9, 10] : []);
 
 /**
  * 체인 조회 요청 줄이기 (RPC 무료 한도 보호)

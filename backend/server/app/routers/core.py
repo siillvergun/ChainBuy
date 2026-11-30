@@ -14,7 +14,7 @@ from sqlalchemy import case, select
 from sqlalchemy.orm import Session
 
 from ..auth import AUTH, DB, REVIEWER, SELLER_MANAGER, CurrentUser, issue_nonce, now_ms, verify_login
-from ..chain import id_hash, is_reviewer, is_seller_manager, onchain_group, onchain_seller
+from ..chain import group_count, id_hash, is_reviewer, is_seller_manager, onchain_group, onchain_seller
 from ..config import ALLOWED_MALLS, CATEGORIES, settings
 from ..errors import ApiError
 from ..models import AgentLog, Product, Proposal, Seller
@@ -457,6 +457,38 @@ def admin_proposals(_: CurrentUser = REVIEWER, db: Session = DB):
     return [proposal_out(pr, p) for pr, p in rows]
 
 
+RECENT_GROUPS_TO_SCAN = 30  # 중복 확인은 최근 공구만 본다 (체인 조회 횟수 제한)
+
+
+def matches_proposal(g: dict | None, pr: Proposal) -> bool:
+    """체인 공구가 이 제안(외부 상품·같은 상품·같은 쇼핑몰·등록자=제안자)으로 만든 것인지"""
+    return (
+        g is not None
+        and g["kind"] == 1
+        and g["productHash"] == id_hash(pr.product_id)
+        and g["partyId"] == id_hash(pr.merchant_id)
+        and g["creator"].lower() == pr.proposer.lower()
+    )
+
+
+@router.get("/admin/proposals/{proposal_id}/existing-group", summary="제안으로 이미 만든 체인 공구 찾기 (공구 담당자)")
+def admin_proposal_existing_group(proposal_id: str, _: CurrentUser = REVIEWER, db: Session = DB):
+    """승인 버튼이 두 번 눌리거나 서버 기록 전에 실패하면, 체인에는 공구가 이미 있다.
+    새로 만들지 않고 그 공구로 승인하도록, 최근 공구 중 이 제안과 맞는 것을 돌려준다 (없으면 null)"""
+    pr = db.get(Proposal, proposal_id)
+    if not pr:
+        raise ApiError(404, "제안을 찾을 수 없어요.")
+    # 다른 제안이 이미 쓰고 있는 공구는 건너뛴다 (같은 사람이 같은 상품을 두 번 제안한 경우)
+    used_group_ids = set(db.scalars(select(Proposal.group_id).where(Proposal.group_id.is_not(None))))
+    count = group_count()
+    for group_id in range(count, max(0, count - RECENT_GROUPS_TO_SCAN), -1):
+        if group_id in used_group_ids:
+            continue
+        if matches_proposal(onchain_group(group_id), pr):
+            return {"groupId": group_id}
+    return {"groupId": None}
+
+
 class ApproveProposalIn(BaseModel):
     groupId: int = Field(gt=0, description="createExternalGroup으로 체인에 만든 공구 번호")
 
@@ -468,15 +500,7 @@ def admin_proposal_approve(proposal_id: str, body: ApproveProposalIn, _: Current
     if not row or row[0].status != "pending":
         raise ApiError(404, "대기 중인 제안이 아니에요.")
     pr, p = row
-    g = onchain_group(body.groupId)
-    ok = (
-        g is not None
-        and g["kind"] == 1
-        and g["productHash"] == id_hash(pr.product_id)
-        and g["partyId"] == id_hash(pr.merchant_id)
-        and g["creator"].lower() == pr.proposer.lower()
-    )
-    if not ok:
+    if not matches_proposal(onchain_group(body.groupId), pr):
         raise ApiError(409, "체인의 공구가 이 제안과 맞지 않아요. createExternalGroup 을 먼저 보내 주세요.")
     pr.status, pr.group_id = "approved", body.groupId
     return proposal_out(pr, p)
