@@ -45,6 +45,12 @@ def sponsored_today(db: Session, account: str) -> int:
     )
 
 
+def succeeded_operations(db: Session, account: str) -> int:
+    """이 지갑으로 성공시킨 대납 횟수 (= 최소 nonce, 1 이상이면 지갑이 이미 만들어졌다)"""
+    query = select(func.count()).select_from(SponsoredOperation).where(SponsoredOperation.account == account, SponsoredOperation.success.is_(True))
+    return db.scalar(query)
+
+
 def require_quota(db: Session, account: str) -> None:
     limit = aa.settings().sponsored_operations_per_day
     if sponsored_today(db, account) >= limit:
@@ -67,7 +73,7 @@ def prepare(body: PrepareIn, user: CurrentUser = AUTH, db: Session = DB):
     require_quota(db, account)
     call_data = bytes.fromhex(body.callData[2:])
     reject_staff_deposit(user.address, account, call_data)
-    return aa.prepare(user.address, call_data)
+    return aa.prepare(user.address, call_data, succeeded_operations(db, account))
 
 
 class SendIn(BaseModel):

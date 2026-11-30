@@ -214,13 +214,17 @@ def _sponsor_sign(op: dict) -> bytes:
     return _paymaster_prefix() + encode(["uint48", "uint48"], [valid_until, valid_after]) + signature
 
 
-def prepare(owner: str, call_data: bytes) -> dict:
-    """사용자가 서명할 UserOperation을 만든다 (가스비 대납 서명 포함)"""
+def prepare(owner: str, call_data: bytes, succeeded_operations: int = 0) -> dict:
+    """사용자가 서명할 UserOperation을 만든다 (가스비 대납 서명 포함)
+
+    succeeded_operations: 이 서버가 이 지갑으로 성공시킨 대납 횟수. 바로 앞 요청이 막 처리됐는데
+    RPC 노드가 아직 반영 전이면 "지갑 없음·nonce 0"으로 읽혀 실패(AA10·AA25)하므로 이 값으로 보정한다
+    """
     account = account_of(owner)
     actions = check_sponsored_calls(account, call_data)
     simulate(account, call_data)
 
-    deployed = is_deployed(account)
+    deployed = is_deployed(account) or succeeded_operations > 0
     block = _latest_block()
     base_fee = int(block.get("baseFeePerGas", "0x0"), 16)
     priority_fee = int(rpc("eth_maxPriorityFeePerGas", []), 16)
@@ -228,7 +232,7 @@ def prepare(owner: str, call_data: bytes) -> dict:
 
     op = {
         "sender": account,
-        "nonce": _nonce(account),
+        "nonce": max(_nonce(account), succeeded_operations),
         "initCode": b"" if deployed else _init_code(owner),
         "callData": call_data,
         "accountGasLimits": _pack_two_uint128(verification_gas, CALL_GAS),
