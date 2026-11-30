@@ -193,28 +193,47 @@ function ProposalRow({ p, token, onDone }: { p: Proposal; token: string; onDone:
   // 제안한 마감 시각이 이미 지났으면 체인이 공구 생성을 거부하므로 승인할 수 없다
   const deadlinePassed = p.deadline * 1000 <= Date.now();
 
+  const [busy, setBusy] = useState(false);
+
   const approve = async () => {
+    if (busy) return; // 진행 중에 다시 눌러 공구가 두 개 생기지 않게
+    setBusy(true);
     setError(null);
     try {
-      // 1) 담당자 지갑으로 외부 상품 공구 생성 (등록자 = 제안자)
-      const receipt = await tx.send("공구 생성 중", {
-        address: CHAINBUY_ADDRESS!,
-        abi: chainBuyAbi,
-        functionName: "createExternalGroup",
-        args: [
-          p.merchantIdHash,
-          p.proposer,
-          { productHash: p.productHash, maxPrice: toToken(p.maxPrice), minParticipants: p.minParticipants, maxPerUser: p.maxPerUser, deadline: BigInt(p.deadline) },
-        ],
-      });
-      const groupId = createdGroupId(receipt);
-      if (!groupId) throw new Error("공구 id를 찾지 못했어요.");
+      // 0) 앞선 시도에서 체인에 공구를 이미 만들었으면(서버 기록 전에 실패 등) 새로 만들지 않고 그 공구로 승인
+      const existing = await api<{ groupId: number | null }>(`/admin/proposals/${p.id}/existing-group`, { token });
+      let groupId = existing.groupId;
+      if (!groupId) {
+        // 1) 담당자 지갑으로 외부 상품 공구 생성 (등록자 = 제안자)
+        const receipt = await tx.send("공구 생성 중", {
+          address: CHAINBUY_ADDRESS!,
+          abi: chainBuyAbi,
+          functionName: "createExternalGroup",
+          args: [
+            p.merchantIdHash,
+            p.proposer,
+            { productHash: p.productHash, maxPrice: toToken(p.maxPrice), minParticipants: p.minParticipants, maxPerUser: p.maxPerUser, deadline: BigInt(p.deadline) },
+          ],
+        });
+        const created = createdGroupId(receipt);
+        if (!created) throw new Error("공구 id를 찾지 못했어요. 다시 누르면 이미 만든 공구로 승인돼요.");
+        groupId = Number(created);
+      }
       // 2) 서버가 체인의 공구가 제안과 같은지 확인하고 승인
-      await api(`/admin/proposals/${p.id}/approve`, { token, body: { groupId: Number(groupId) } });
+      await api(`/admin/proposals/${p.id}/approve`, { token, body: { groupId } });
       onDone();
     } catch (e) {
       if (!tx.error) setError((e as Error).message);
+    } finally {
+      setBusy(false);
     }
+  };
+
+  const approveButtonLabel = () => {
+    if (tx.pending) return tx.pending;
+    if (busy) return "승인 처리 중…";
+    if (deadlinePassed) return "마감 시각이 지났어요";
+    return "승인 (공구 생성)";
   };
 
   const reject = async () => {
@@ -254,8 +273,8 @@ function ProposalRow({ p, token, onDone }: { p: Proposal; token: string; onDone:
       </div>
       {p.status === "pending" && (
         <div className="mt-4 flex gap-2">
-          <button type="button" className="btn-primary" disabled={!!tx.pending || deadlinePassed} onClick={approve}>
-            {tx.pending ?? (deadlinePassed ? "마감 시각이 지났어요" : "승인 (공구 생성)")}
+          <button type="button" className="btn-primary" disabled={busy || deadlinePassed} onClick={approve}>
+            {approveButtonLabel()}
           </button>
           <button type="button" className="btn-line" onClick={reject}>
             거절

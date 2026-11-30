@@ -172,6 +172,8 @@ async function main() {
 
   await send(reviewer.w, "createExternalGroup", [prop.merchantIdHash, proposer.address, params(prop.maxPrice, prop.minParticipants, prop.maxPerUser, BigInt(prop.deadline), prop.productHash)]);
   const extId = (await client.readContract({ ...cb, functionName: "groupCount", args: [] })) as bigint;
+  r = await api(`/admin/proposals/${prop.id}/existing-group`, { token: reviewer.token });
+  check("승인 전에 체인에 만든 공구를 찾아 줌 (중복 생성 방지)", r.status === 200 && r.data.groupId === Number(extId), `${r.status} ${JSON.stringify(r.data)}`);
   r = await api(`/admin/proposals/${prop.id}/approve`, { token: reviewer.token, body: { groupId: Number(extId) } });
   check("체인 생성 후 제안 승인", r.status === 200 && r.data.groupId === Number(extId), `#${extId}`);
 
