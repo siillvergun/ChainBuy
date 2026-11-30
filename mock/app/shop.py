@@ -1,6 +1,7 @@
 """mock 쇼핑몰 (허용 쇼핑몰 = demo-mall)
 
-- 허용 쇼핑몰 링크(쿠팡·스마트스토어·11번가)를 이 mock 상품으로 매핑한다 (실제 쇼핑몰은 자동화 접근이 막혀 있어서)
+- 허용 쇼핑몰 링크(쿠팡·스마트스토어·11번가)를 이 mock 상품으로 매핑한다
+  (11번가는 실제 상품 페이지를 읽고, 자동 접근을 막는 쿠팡·스마트스토어는 데모 상품으로 대신한다)
 - AI 에이전트가 읽는 상품 화면(HTML)과 JSON을 준다
 - 데모용으로 가격·재고를 바꿀 수 있다 (가격 상승·품절 시나리오)
 - 주문은 카드로만 받고, 카드 발급사에 결제 승인을 요청한다
@@ -16,6 +17,7 @@ from fastapi.responses import HTMLResponse
 from pydantic import BaseModel, Field
 
 from . import card_issuer, store
+from .mall_reader import read_11st
 from .config import settings
 
 router = APIRouter(prefix="/shop", tags=["쇼핑몰"])
@@ -59,6 +61,15 @@ def _catalog_item(key: str) -> dict:
     return {"name": name, "category": category, "options": list(options), "price": price}
 
 
+def _item_for(key: str) -> dict:
+    """링크의 상품 정보: 11번가는 실제 페이지에서 읽고, 못 읽거나 다른 쇼핑몰이면 데모 상품"""
+    if "11st.co.kr" in key:
+        real_item = read_11st(key)
+        if real_item:
+            return real_item
+    return _catalog_item(key)
+
+
 def _find(key: str) -> dict | None:
     return next((x for x in store.table("products").values() if x["url"] == key), None)
 
@@ -68,10 +79,10 @@ def quote(url: str):
     """링크 → 상품명·카테고리·옵션·가격·재고 (상품을 만들지 않는다). 공구 제안 화면이 이 값으로 폼을 채운다"""
     key = _key(url)
     p = _find(key)
-    item = _catalog_item(key)
     if p:
+        item = _catalog_item(key)
         return {"name": p["name"], "category": p.get("category", item["category"]), "options": p["options"], "price": p["price"], "inStock": p["stock"] > 0}
-    return {**item, "inStock": True}
+    return {**_item_for(key), "inStock": True}
 
 
 @router.post("/api/lookup")
@@ -82,7 +93,7 @@ def lookup(body: LookupIn):
     p = _find(key)
     if not p:
         pid = f"p_{secrets.token_hex(4)}"
-        item = _catalog_item(key)
+        item = _item_for(key)
         options = item["options"]
         if body.option and body.option not in options:
             options.append(body.option)  # 예전 제안(옵션을 직접 입력하던 때)과의 호환
