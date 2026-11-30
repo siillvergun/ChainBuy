@@ -3,7 +3,7 @@
 import random
 import secrets
 import time
-from urllib.parse import urlparse
+from urllib.parse import quote, urlparse
 
 import httpx
 from fastapi import APIRouter, Body
@@ -87,6 +87,13 @@ def auth_me(user: CurrentUser = AUTH):
 # ─────────────── 상품 ───────────────
 
 
+def mall_page_url(p: Product) -> str | None:
+    """외부 상품의 상품명·가격은 데모 쇼핑몰(mock)이 정하므로, 같은 상품을 보여 주는 데모 쇼핑몰 화면 주소"""
+    if p.kind != "external" or not p.url:
+        return None
+    return f"{settings().mock_url}/shop/view?url={quote(p.url, safe='')}"
+
+
 def product_out(p: Product, seller_name: str | None = None) -> dict:
     return {
         "id": p.id,
@@ -101,6 +108,7 @@ def product_out(p: Product, seller_name: str | None = None) -> dict:
         "price": p.price,
         "description": p.description,
         "url": p.url,
+        "mallPageUrl": mall_page_url(p),
         "tint": p.tint,
     }
 

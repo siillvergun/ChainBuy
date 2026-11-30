@@ -68,11 +68,18 @@ function Detail({ g, refetch }: { g: GroupView; refetch: () => void }) {
           {(g.product?.sellerName || g.product?.url) && (
             <p className="-mt-2 text-sm text-muted">
               {g.product.sellerName && <>판매자 {g.product.sellerName}</>}
-              {g.product.url && (
-                <a href={g.product.url} target="_blank" rel="noreferrer" className="font-bold text-accent">
-                  원본 상품 페이지 ↗
+              {g.product.mallPageUrl && (
+                <a href={g.product.mallPageUrl} target="_blank" rel="noreferrer" className="font-bold text-accent">
+                  데모 쇼핑몰 상품 페이지 ↗
                 </a>
               )}
+            </p>
+          )}
+          {g.product?.url && (
+            <p className="-mt-2 break-all text-xs text-muted">
+              제안된 링크: {g.product.url}
+              <br />
+              실제 쇼핑몰은 자동 접근을 막아서, 상품명·가격은 데모 쇼핑몰 기준이에요.
             </p>
           )}
           {g.product?.description && <p className="text-[15px] leading-6 text-[#4A4A4A]">{g.product.description}</p>}

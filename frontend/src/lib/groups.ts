@@ -13,6 +13,8 @@ export type Product = {
   tint: string;
   description?: string;
   url?: string | null;
+  /** 외부 상품: 같은 상품을 보여 주는 데모 쇼핑몰 화면 */
+  mallPageUrl?: string | null;
   sellerName?: string | null;
 };
 
