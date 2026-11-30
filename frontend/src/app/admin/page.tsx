@@ -22,7 +22,10 @@ import { PaymentChecks } from "@/components/PaymentChecks";
 export default function AdminPage() {
   return (
     <div className="mx-auto flex max-w-[1040px] flex-col gap-8 px-4 py-10 md:px-6">
-      <h1 className="text-[28px] font-extrabold tracking-tight">담당자</h1>
+      <div>
+        <h1 className="text-[28px] font-extrabold tracking-tight">관리 화면</h1>
+        <p className="mt-2 text-[15px] text-muted">담당자 지갑으로 로그인하면 역할에 맞는 일만 보여요. 체인에 남는 일은 담당자 지갑 서명으로만 처리돼요.</p>
+      </div>
       <LoginGate what="담당자 화면">
         <AdminHome />
       </LoginGate>

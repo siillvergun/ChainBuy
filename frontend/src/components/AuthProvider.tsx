@@ -132,6 +132,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   return <Ctx.Provider value={{ session, expired, loggingIn, error, login, logout }}>{children}</Ctx.Provider>;
 }
 
+/** 담당자 지갑이면 역할 이름, 아니면 null (컨트랙트가 겸직을 막아서 둘 중 하나만 나온다) */
+export function staffRole(session: Session | null): string | null {
+  if (session?.isReviewer) return "공구 담당자";
+  if (session?.isSellerManager) return "입점 담당자";
+  return null;
+}
+
 export function useAuth() {
   const v = useContext(Ctx);
   if (!v) throw new Error("AuthProvider 밖에서 useAuth 사용");
