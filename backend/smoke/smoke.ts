@@ -101,6 +101,9 @@ async function main() {
   r = await api(`/admin/sellers/${sellerId}/approve`, { token: sellerManager.token, body: {} });
   check("체인 등록 후 승인", r.status === 200 && r.data.status === "approved", `${r.status}`);
 
+  r = await api("/products", { token: seller.token, body: { category: "식품", option: "홀빈 · 1kg", originalPrice: 30000, price: 23900 } });
+  check("상품명 없는 상품 등록 거부", r.status === 400);
+
   r = await api("/products", {
     token: seller.token,
     body: { name: "콜롬비아 수프리모 원두 1kg", category: "식품", option: "홀빈 · 1kg", originalPrice: 30000, price: 23900, description: "로스팅 후 3일 이내 발송" },

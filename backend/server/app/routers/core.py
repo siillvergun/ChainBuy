@@ -172,7 +172,7 @@ def approved_seller(db: Session, address: str) -> Seller:
 
 
 class ProductIn(BaseModel):
-    name: str = Field(default="", max_length=60, description="무시됨 — 서버가 쇼핑몰에서 직접 읽는다 (예전 클라이언트 호환용)")
+    name: str = Field(min_length=2, max_length=60, description="상품명")
     category: str = Field(description="카테고리 (config.CATEGORIES 중 하나)")
     option: str = Field(min_length=1, max_length=40, description="옵션 (예: 200g, 블랙)")
     originalPrice: int = Field(gt=0, description="정가 (원)")
