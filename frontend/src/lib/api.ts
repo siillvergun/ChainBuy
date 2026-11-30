@@ -56,7 +56,8 @@ export type Seller = {
   name: string;
   bizNo: string;
   contact: string;
-  status: "pending" | "approved" | "rejected";
+  /** leaving: 해지 요청(담당자가 체인에서 정지하기 전), cancelled: 신청 취소·해지 완료 */
+  status: "pending" | "approved" | "rejected" | "leaving" | "cancelled";
   rejectReason: string | null;
   createdAt: number;
 };
@@ -85,7 +86,7 @@ export type Proposal = {
   createdAt: number;
 };
 
-export const STATUS_KO = { pending: "검토 중", approved: "승인", rejected: "거절" } as const;
+export const STATUS_KO = { pending: "검토 중", approved: "승인", rejected: "거절", leaving: "해지 요청", cancelled: "취소·해지" } as const;
 
 export type LinkedAccount = { platform: string; label: string; username: string; url: string; verifiedAt: number };
 

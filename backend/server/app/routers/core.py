@@ -152,16 +152,30 @@ class SellerIn(BaseModel):
 
 @router.post("/sellers", summary="판매자 입점 신청", status_code=201)
 def seller_apply(body: SellerIn, user: CurrentUser = AUTH, db: Session = DB):
-    """로그인한 지갑으로 입점을 신청한다. 반려된 신청은 다시 낼 수 있다. 승인은 입점 담당자가 한다"""
+    """로그인한 지갑으로 입점을 신청한다. 반려·취소·해지된 신청은 다시 낼 수 있다. 승인은 입점 담당자가 한다"""
     exists = db.scalar(select(Seller).where(Seller.address == user.address))
-    if exists and exists.status != "rejected":
+    if exists and exists.status not in ("rejected", "cancelled"):
         raise ApiError(409, "이미 신청한 지갑이에요.")
     if exists:
-        db.delete(exists)
-        db.flush()
+        # 같은 판매자 번호를 다시 쓴다 (예전에 등록한 상품이 이 판매자를 가리키고 있어서)
+        exists.name, exists.biz_no, exists.contact = body.name, body.bizNo, body.contact
+        exists.status, exists.reject_reason, exists.created_at = "pending", None, now_ms()
+        return seller_out(exists)
     s = Seller(id=f"seller:{short_id()}", address=user.address, name=body.name, biz_no=body.bizNo, contact=body.contact, status="pending", created_at=now_ms())
     db.add(s)
     db.flush()
+    return seller_out(s)
+
+
+@router.post("/sellers/me/cancel", summary="입점 신청 취소·입점 해지 요청")
+def seller_cancel(user: CurrentUser = AUTH, db: Session = DB):
+    """심사 중이면 바로 취소된다. 체인 등록부에 판매자로 올라가 있으면(승인됨) 해지 요청 상태가 되고,
+    입점 담당자가 체인에서 판매자를 정지해야 해지가 끝난다. 이미 열린 공구는 결제 대상이 고정돼 그대로 진행된다"""
+    s = db.scalar(select(Seller).where(Seller.address == user.address))
+    if not s or s.status not in ("pending", "approved"):
+        raise ApiError(409, "취소할 수 있는 입점 신청이 없어요.")
+    registered_on_chain = onchain_seller(s.id)["active"]
+    s.status = "leaving" if registered_on_chain else "cancelled"
     return seller_out(s)
 
 
@@ -395,8 +409,9 @@ class ReasonIn(BaseModel):
 
 @router.get("/admin/sellers", summary="입점 신청 목록 (입점 담당자)")
 def admin_sellers(_: CurrentUser = SELLER_MANAGER, db: Session = DB):
-    """대기 중인 신청이 먼저 나온다"""
-    rows = db.scalars(select(Seller).order_by(case((Seller.status == "pending", 0), else_=1), Seller.created_at.desc())).all()
+    """처리할 일(승인 대기·해지 요청)이 먼저 나온다"""
+    needs_action = Seller.status.in_(["pending", "leaving"])
+    rows = db.scalars(select(Seller).order_by(case((needs_action, 0), else_=1), Seller.created_at.desc())).all()
     return [seller_out(s) for s in rows]
 
 
@@ -410,6 +425,18 @@ def admin_seller_approve(seller_id: str, _: CurrentUser = SELLER_MANAGER, db: Se
     if not chain["active"] or chain["wallet"].lower() != s.address.lower():
         raise ApiError(409, "컨트랙트에 판매자 지갑이 아직 등록되지 않았어요. setSeller 트랜잭션을 먼저 보내 주세요.")
     s.status, s.reject_reason = "approved", None
+    return seller_out(s)
+
+
+@router.post("/admin/sellers/{seller_id}/close", summary="입점 해지 완료 (입점 담당자)")
+def admin_seller_close(seller_id: str, _: CurrentUser = SELLER_MANAGER, db: Session = DB):
+    """해지 요청한 판매자를 입점 담당자가 setSeller(…, false)로 체인에서 정지한 뒤 호출한다. 서버는 체인을 확인한다"""
+    s = db.get(Seller, seller_id)
+    if not s or s.status != "leaving":
+        raise ApiError(404, "해지 요청한 판매자가 아니에요.")
+    if onchain_seller(s.id)["active"]:
+        raise ApiError(409, "컨트랙트에서 판매자가 아직 정지되지 않았어요. setSeller(…, false) 트랜잭션을 먼저 보내 주세요.")
+    s.status = "cancelled"
     return seller_out(s)
 
 

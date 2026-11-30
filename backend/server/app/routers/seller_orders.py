@@ -26,9 +26,11 @@ STATUS = ["OPEN", "FAILED", "PENDING_CHECK", "CANCELLED", "APPROVED", "PAID", "S
 
 
 def my_group(db: Session, user: CurrentUser, group_id: int) -> dict:
-    seller = db.scalar(select(Seller).where(Seller.address == user.address, Seller.status == "approved"))
+    # 해지 요청·해지된 판매자도 이미 연 공구의 주문 확인·운송장 입력은 해야 한다 (공구 소유는 아래에서 체인으로 확인)
+    seller_statuses = ["approved", "leaving", "cancelled"]
+    seller = db.scalar(select(Seller).where(Seller.address == user.address, Seller.status.in_(seller_statuses)))
     if not seller:
-        raise ApiError(403, "승인된 판매자만 볼 수 있어요.")
+        raise ApiError(403, "판매자만 볼 수 있어요.")
     g = onchain_group(group_id)
     if not g or g["kind"] != 0 or g["partyId"] != id_hash(seller.id):
         raise ApiError(403, "내가 연 공구가 아니에요.")

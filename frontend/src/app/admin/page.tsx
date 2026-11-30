@@ -106,6 +106,24 @@ function SellerRow({ s, token, onDone }: { s: Seller; token: string; onDone: () 
     }
   };
 
+  const close = async () => {
+    setError(null);
+    try {
+      // 1) 입점 담당자 지갑으로 컨트랙트 판매자 등록부에서 정지 (이미 열린 공구의 결제 대상은 그대로)
+      await tx.send("판매자 지갑 정지 중", {
+        address: CHAINBUY_ADDRESS!,
+        abi: chainBuyAbi,
+        functionName: "setSeller",
+        args: [s.sellerIdHash, s.address, false],
+      });
+      // 2) 서버가 체인을 확인하고 해지 완료
+      await api(`/admin/sellers/${encodeURIComponent(s.id)}/close`, { token, body: {} });
+      onDone();
+    } catch (e) {
+      if (!tx.error) setError((e as Error).message);
+    }
+  };
+
   const reject = async () => {
     const reason = window.prompt("반려 사유");
     if (!reason) return;
@@ -137,6 +155,11 @@ function SellerRow({ s, token, onDone }: { s: Seller; token: string; onDone: () 
               반려
             </button>
           </div>
+        )}
+        {s.status === "leaving" && (
+          <button type="button" className="btn-primary" disabled={!!tx.pending} onClick={close}>
+            {tx.pending ?? "해지 처리 (체인에서 정지)"}
+          </button>
         )}
       </div>
       {(tx.error || error) && (

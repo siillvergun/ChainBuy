@@ -43,19 +43,98 @@ function SellerHome() {
   if (me.error) return <Notice tone="error">{(me.error as Error).message}</Notice>;
 
   const s = me.data;
-  if (!s || s.status === "rejected") return <ApplyForm rejected={s?.rejectReason ?? null} onDone={() => me.refetch()} />;
+  const canApply = !s || s.status === "rejected" || s.status === "cancelled";
+  if (canApply)
+    return (
+      <div className="flex flex-col gap-8">
+        <ApplyForm rejected={s?.rejectReason ?? null} cancelled={s?.status === "cancelled"} onDone={() => me.refetch()} />
+        {s?.status === "cancelled" && <MyGroups seller={s} emptyText="연 공구가 없어요." />}
+      </div>
+    );
   if (s.status === "pending")
     return (
-      <Notice>
-        <strong>입점 신청을 검토하고 있어요.</strong>
-        <br />
-        {s.name} · 정산 지갑 {shortAddr(s.address)} · 담당자가 승인하면 컨트랙트에 판매자 지갑이 등록되고 상품을 올릴 수 있어요.
-      </Notice>
+      <div className="flex flex-col gap-3">
+        <Notice>
+          <strong>입점 신청을 검토하고 있어요.</strong>
+          <br />
+          {s.name} · 정산 지갑 {shortAddr(s.address)} · 담당자가 승인하면 컨트랙트에 판매자 지갑이 등록되고 상품을 올릴 수 있어요.
+        </Notice>
+        <CancelSellerButton label="입점 신청 취소" confirmMessage="입점 신청을 취소할까요? 나중에 다시 신청할 수 있어요." onDone={() => me.refetch()} />
+      </div>
     );
-  return <ApprovedSeller seller={s} />;
+  if (s.status === "leaving")
+    return (
+      <div className="flex flex-col gap-8">
+        <Notice>
+          <strong>입점 해지를 요청했어요.</strong>
+          <br />
+          입점 담당자가 컨트랙트에서 판매자 지갑을 정지하면 해지가 끝나요. 이제 상품 등록과 새 공구 열기는 할 수 없고, 이미 열린 공구는 그대로 진행돼요.
+        </Notice>
+        <MyGroups seller={s} emptyText="연 공구가 없어요." />
+      </div>
+    );
+  return <ApprovedSeller seller={s} onCancelled={() => me.refetch()} />;
 }
 
-function ApplyForm({ rejected, onDone }: { rejected: string | null; onDone: () => void }) {
+/** 입점 신청 취소(심사 중) · 입점 해지 요청(승인 후) */
+function CancelSellerButton({ label, confirmMessage, onDone }: { label: string; confirmMessage: string; onDone: () => void }) {
+  const { session } = useAuth();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const cancel = async () => {
+    if (!window.confirm(confirmMessage)) return;
+    setBusy(true);
+    setError(null);
+    try {
+      await api("/sellers/me/cancel", { token: session!.token, body: {} });
+      onDone();
+    } catch (err) {
+      setError((err as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div className="flex flex-col gap-2">
+      <button type="button" className="btn-line h-11 self-start px-5" disabled={busy} onClick={cancel}>
+        {busy ? "처리하는 중…" : label}
+      </button>
+      {error && <Notice tone="error">{error}</Notice>}
+    </div>
+  );
+}
+
+/** 내가 연 공구 목록. 해지 요청·해지 뒤에도 이미 연 공구의 주문·배송은 여기서 관리한다 */
+function MyGroups({ seller, emptyText }: { seller: Seller; emptyText: string }) {
+  const { groups } = useGroups();
+  const myGroups = groups.filter((g) => g.isListed && g.partyId === seller.sellerIdHash).reverse();
+  return (
+    <section className="flex flex-col gap-4">
+      <h2 className="section-title">내 공구</h2>
+      {myGroups.length ? (
+        <ul className="divide-y divide-line rounded-xl border border-line px-5">
+          {myGroups.map((g) => (
+            <li key={String(g.id)}>
+              <Link href={`/seller/groups/${g.id}`} className="flex flex-wrap items-center gap-4 py-4">
+                <span className="min-w-[200px] flex-1 font-medium">{g.product?.name ?? `공구 #${g.id}`}</span>
+                <span className="text-sm text-muted">
+                  {g.participantCount}/{g.minParticipants}명 · {g.totalQty}개 · {won(g.maxPrice)}
+                </span>
+                <span className="rounded-full bg-[#F3F4F6] px-3 py-1 text-sm font-bold">{STATUS_LABEL[g.statusName]}</span>
+              </Link>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p className="text-[15px] text-muted">{emptyText}</p>
+      )}
+    </section>
+  );
+}
+
+function ApplyForm({ rejected, cancelled, onDone }: { rejected: string | null; cancelled: boolean; onDone: () => void }) {
   const { session } = useAuth();
   const { address } = useAccount();
   const [form, setForm] = useState({ name: "", bizNo: "", contact: "" });
@@ -80,6 +159,7 @@ function ApplyForm({ rejected, onDone }: { rejected: string | null; onDone: () =
     <form onSubmit={submit} className="flex flex-col gap-5 rounded-2xl border border-line p-6 md:p-8">
       <h2 className="section-title">입점 신청</h2>
       {rejected && <Notice tone="error">이전 신청이 반려됐어요: {rejected}</Notice>}
+      {cancelled && <Notice>이전 입점 신청은 취소(해지)됐어요. 다시 신청하면 담당자가 새로 검토해요.</Notice>}
       <div className="grid gap-4 sm:grid-cols-2">
         <Field label="상호">
           <input className="input" required value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} placeholder="오늘의 커피" />
@@ -102,13 +182,14 @@ function ApplyForm({ rejected, onDone }: { rejected: string | null; onDone: () =
   );
 }
 
-function ApprovedSeller({ seller }: { seller: Seller }) {
+function ApprovedSeller({ seller, onCancelled }: { seller: Seller; onCancelled: () => void }) {
   const { session } = useAuth();
   const token = session!.token;
   const qc = useQueryClient();
-  const products = useQuery({ queryKey: ["my-products", token], queryFn: () => api<ApiProduct[]>("/products/mine", { token }) });
-  const { groups } = useGroups();
-  const myGroups = groups.filter((g) => g.isListed && g.partyId === seller.sellerIdHash).reverse();
+  const products = useQuery({
+    queryKey: ["my-products", token],
+    queryFn: () => api<ApiProduct[]>("/products/mine", { token }),
+  });
 
   return (
     <div className="flex flex-col gap-10">
@@ -136,31 +217,32 @@ function ApprovedSeller({ seller }: { seller: Seller }) {
         )}
       </section>
 
-      <section className="flex flex-col gap-4">
-        <h2 className="section-title">내 공구</h2>
-        {myGroups.length ? (
-          <ul className="divide-y divide-line rounded-xl border border-line px-5">
-            {myGroups.map((g) => (
-              <li key={String(g.id)}>
-                <Link href={`/seller/groups/${g.id}`} className="flex flex-wrap items-center gap-4 py-4">
-                  <span className="min-w-[200px] flex-1 font-medium">{g.product?.name ?? `공구 #${g.id}`}</span>
-                  <span className="text-sm text-muted">
-                    {g.participantCount}/{g.minParticipants}명 · {g.totalQty}개 · {won(g.maxPrice)}
-                  </span>
-                  <span className="rounded-full bg-[#F3F4F6] px-3 py-1 text-sm font-bold">{STATUS_LABEL[g.statusName]}</span>
-                </Link>
-              </li>
-            ))}
-          </ul>
-        ) : (
-          <p className="text-[15px] text-muted">아직 연 공구가 없어요. 위 상품에서 공구를 열어 보세요.</p>
-        )}
+      <MyGroups seller={seller} emptyText="아직 연 공구가 없어요. 위 상품에서 공구를 열어 보세요." />
+
+      <section className="flex flex-col gap-3 border-t border-line pt-6">
+        <h2 className="text-base font-bold">입점 해지</h2>
+        <p className="text-sm text-muted">
+          해지를 요청하면 상품 등록과 새 공구 열기가 막히고, 입점 담당자가 컨트랙트에서 판매자 지갑을 정지하면 해지가 끝나요. 이미 열린 공구는 결제 대상이 고정돼 있어서 그대로
+          진행돼요.
+        </p>
+        <CancelSellerButton
+          label="입점 해지 요청"
+          confirmMessage="입점 해지를 요청할까요? 상품 등록과 새 공구 열기가 막히고, 이미 열린 공구는 그대로 진행돼요."
+          onDone={onCancelled}
+        />
       </section>
     </div>
   );
 }
 
-const emptyProduct = { name: "", category: CATEGORIES[0].name, option: "", originalPrice: 0, price: 0, description: "" };
+const emptyProduct = {
+  name: "",
+  category: CATEGORIES[0].name,
+  option: "",
+  originalPrice: 0,
+  price: 0,
+  description: "",
+};
 
 function ProductForm({ onDone }: { onDone: () => void }) {
   const { session } = useAuth();
@@ -175,7 +257,10 @@ function ProductForm({ onDone }: { onDone: () => void }) {
     try {
       await api("/products", { token: session!.token, body: f });
       setF(emptyProduct);
-      setMsg({ tone: "ok", text: "상품을 등록했어요. 아래 '내 상품'에서 공구를 열 수 있어요." });
+      setMsg({
+        tone: "ok",
+        text: "상품을 등록했어요. 아래 '내 상품'에서 공구를 열 수 있어요.",
+      });
       onDone();
     } catch (err) {
       setMsg({ tone: "error", text: (err as Error).message });
@@ -225,10 +310,23 @@ function ProductRow({ p, seller }: { p: ApiProduct; seller: Seller }) {
   const [open, setOpen] = useState(false);
   const tx = useTx();
   const { session } = useAuth();
-  const [o, setO] = useState({ price: p.price, minPeople: 10, perUser: 2, deadline: defaultDeadlineInput(3), influencer: "" });
+  const [o, setO] = useState({
+    price: p.price,
+    minPeople: 10,
+    perUser: 2,
+    deadline: defaultDeadlineInput(3),
+    influencer: "",
+  });
   const [created, setCreated] = useState<bigint | null>(null);
-  const [tagMsg, setTagMsg] = useState<{ tone: "ok" | "error"; text: string } | null>(null);
-  const influencers = useQuery({ queryKey: ["influencers"], queryFn: () => api<Influencer[]>("/influencers"), enabled: open });
+  const [tagMsg, setTagMsg] = useState<{
+    tone: "ok" | "error";
+    text: string;
+  } | null>(null);
+  const influencers = useQuery({
+    queryKey: ["influencers"],
+    queryFn: () => api<Influencer[]>("/influencers"),
+    enabled: open,
+  });
   // 판매자는 바로 공구를 열기 때문에 마감을 가깝게 잡을 수 있다 (시연용으로 10분 뒤부터)
   const deadlineTooSoon = !o.deadline || deadlineFromInput(o.deadline) * 1000n < BigInt(Date.now() + 10 * 60_000);
   const invalid = o.price <= 0 || o.minPeople < 2 || o.perUser < 1 || deadlineTooSoon;
@@ -241,7 +339,13 @@ function ProductRow({ p, seller }: { p: ApiProduct; seller: Seller }) {
         functionName: "createListedGroup",
         args: [
           seller.sellerIdHash,
-          { productHash: p.productHash, maxPrice: toToken(o.price), minParticipants: o.minPeople, maxPerUser: o.perUser, deadline: deadlineFromInput(o.deadline) },
+          {
+            productHash: p.productHash,
+            maxPrice: toToken(o.price),
+            minParticipants: o.minPeople,
+            maxPerUser: o.perUser,
+            deadline: deadlineFromInput(o.deadline),
+          },
         ],
       });
       const id = createdGroupId(receipt);
@@ -251,10 +355,19 @@ function ProductRow({ p, seller }: { p: ApiProduct; seller: Seller }) {
       // 협찬 인플루언서 태그 요청 (인플루언서가 수락해야 공개)
       if (id && o.influencer) {
         try {
-          await api(`/groups/${id}/tags`, { token: session!.token, body: { handle: o.influencer } });
-          setTagMsg({ tone: "ok", text: `@${o.influencer}에게 협찬 태그를 보냈어요. 인플루언서가 수락하면 공구에 표시돼요.` });
+          await api(`/groups/${id}/tags`, {
+            token: session!.token,
+            body: { handle: o.influencer },
+          });
+          setTagMsg({
+            tone: "ok",
+            text: `@${o.influencer}에게 협찬 태그를 보냈어요. 인플루언서가 수락하면 공구에 표시돼요.`,
+          });
         } catch (e) {
-          setTagMsg({ tone: "error", text: `태그 요청 실패: ${(e as Error).message}` });
+          setTagMsg({
+            tone: "error",
+            text: `태그 요청 실패: ${(e as Error).message}`,
+          });
         }
       }
     } catch {
