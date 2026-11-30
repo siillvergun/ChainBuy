@@ -2,7 +2,8 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { api, Proposal } from "@/lib/api";
+import { useQuery } from "@tanstack/react-query";
+import { api, Proposal, Seller } from "@/lib/api";
 import { CATEGORIES } from "@/lib/categories";
 import { useAuth } from "@/components/AuthProvider";
 import { LoginGate } from "@/components/LoginGate";
@@ -21,12 +22,16 @@ type Quote = { name: string; category: string; options: string[]; price: number;
 /** 이 시간이 지나도 답이 없으면 "쇼핑몰 서버가 깨어나는 중" 안내를 보여 준다 */
 const SLOW_QUOTE_MS = 3000;
 
+type Mode = "seller" | "proposal";
+
 /**
- * 공동구매 열기
- * - 판매자: 판매자센터에서 내 상품을 등록하고 공구를 연다
+ * 공동구매 열기 — 위의 두 카드로 언제든 방식을 바꿀 수 있다
+ * - 판매자: 판매자센터에서 내 상품을 등록하고 공구를 연다 (입점 전이면 입점 신청으로 안내)
  * - 일반 사용자: 대형 쇼핑몰 상품을 링크로 제안 → 담당자 확인 후 공구가 열린다
  */
 export default function CreatePage() {
+  const [mode, setMode] = useState<Mode>("proposal");
+
   return (
     <div className="mx-auto flex max-w-[880px] flex-col gap-8 px-4 py-10 md:px-6">
       <div>
@@ -34,22 +39,91 @@ export default function CreatePage() {
         <p className="mt-2 text-[15px] text-muted">조건은 공구가 열릴 때 체인에 기록되고, 이후에는 누구도 바꿀 수 없어요.</p>
       </div>
 
-      <div className="grid gap-3 sm:grid-cols-2">
-        <Link href="/seller" className="rounded-xl border-2 border-line p-5 hover:border-ink">
-          <span className="text-xs font-bold text-accent">판매자</span>
-          <strong className="mt-1 block text-lg">내 상품으로 공구 열기 →</strong>
-          <span className="mt-1 block text-sm text-[#4A4A4A]">판매자센터에서 입점 신청·상품 등록·공구 열기 · 결제 즉시 정산</span>
-        </Link>
-        <div className="rounded-xl border-2 border-accent bg-accent-tint p-5">
-          <span className="text-xs font-bold text-accent">일반 사용자</span>
-          <strong className="mt-1 block text-lg">대형 쇼핑몰 상품 제안</strong>
-          <span className="mt-1 block text-sm text-[#4A4A4A]">써 보고 좋았던 상품을 링크로 제안 · 담당자 확인 후 열림</span>
-        </div>
+      <div className="grid gap-3 sm:grid-cols-2" role="group" aria-label="공구 여는 방식">
+        <ModeCard
+          selected={mode === "seller"}
+          onSelect={() => setMode("seller")}
+          kicker="판매자"
+          title="내 상품으로 공구 열기"
+          description="판매자센터에서 상품 등록·공구 열기 · 결제 즉시 정산"
+        />
+        <ModeCard
+          selected={mode === "proposal"}
+          onSelect={() => setMode("proposal")}
+          kicker="일반 사용자"
+          title="대형 쇼핑몰 상품 제안"
+          description="써 보고 좋았던 상품을 링크로 제안 · 담당자 확인 후 열림"
+        />
       </div>
 
-      <LoginGate what="공구 제안">
-        <ProposalForm />
-      </LoginGate>
+      {mode === "seller" ? (
+        <LoginGate what="내 상품으로 공구 열기">
+          <SellerGuide />
+        </LoginGate>
+      ) : (
+        <LoginGate what="공구 제안">
+          <ProposalForm />
+        </LoginGate>
+      )}
+    </div>
+  );
+}
+
+function ModeCard(props: { selected: boolean; onSelect: () => void; kicker: string; title: string; description: string }) {
+  const style = props.selected ? "border-accent bg-accent-tint" : "border-line hover:border-ink";
+  return (
+    <button type="button" aria-pressed={props.selected} onClick={props.onSelect} className={`rounded-xl border-2 p-5 text-left ${style}`}>
+      <span className="text-xs font-bold text-accent">{props.kicker}</span>
+      <strong className="mt-1 block text-lg">{props.title}</strong>
+      <span className="mt-1 block text-sm text-[#4A4A4A]">{props.description}</span>
+    </button>
+  );
+}
+
+/** 판매자 방식: 입점 상태에 따라 갈 곳을 알려 준다 (공구는 판매자센터에서 연다) */
+function SellerGuide() {
+  const { session } = useAuth();
+  const token = session!.token;
+  const me = useQuery({ queryKey: ["seller-me", token], queryFn: () => api<Seller | null>("/sellers/me", { token }) });
+
+  if (me.isLoading) return <p className="text-muted">불러오는 중…</p>;
+  if (me.error) return <Notice tone="error">{(me.error as Error).message}</Notice>;
+
+  const seller = me.data;
+  const isApproved = seller?.status === "approved";
+  const isPending = seller?.status === "pending";
+
+  return (
+    <div className="flex flex-col gap-4 rounded-2xl border border-line p-6 md:p-8">
+      {isApproved && (
+        <>
+          <p className="text-[15px]">
+            <strong>{seller.name}</strong> 판매자로 입점돼 있어요. 판매자센터에서 상품을 등록하고, 최소 인원·마감 일시를 정해 공구를 열어요.
+          </p>
+          <Link href="/seller" className="btn-primary h-12 self-start px-6">
+            판매자센터에서 공구 열기 →
+          </Link>
+        </>
+      )}
+      {isPending && (
+        <>
+          <p className="text-[15px]">입점 신청을 검토하고 있어요. 담당자가 승인하면 상품을 등록하고 공구를 열 수 있어요.</p>
+          <Link href="/seller" className="btn-line h-12 self-start px-6">
+            판매자센터에서 신청 상태 보기 →
+          </Link>
+        </>
+      )}
+      {!isApproved && !isPending && (
+        <>
+          <p className="text-[15px]">
+            아직 입점한 판매자가 아니에요. 내 상품으로 공구를 열려면 먼저 판매자 입점을 신청해 주세요.
+            {seller?.status === "rejected" && ` (이전 신청 반려: ${seller.rejectReason ?? "사유 없음"})`}
+          </p>
+          <Link href="/seller" className="btn-primary h-12 self-start px-6">
+            판매자 입점하러 가기 →
+          </Link>
+        </>
+      )}
     </div>
   );
 }
