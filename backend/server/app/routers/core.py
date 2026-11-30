@@ -4,6 +4,7 @@ import random
 import secrets
 from urllib.parse import urlparse
 
+import httpx
 from fastapi import APIRouter, Body
 
 from ..db import CommitRoute
@@ -13,7 +14,7 @@ from sqlalchemy.orm import Session
 
 from ..auth import AUTH, DB, REVIEWER, SELLER_MANAGER, CurrentUser, issue_nonce, now_ms, verify_login
 from ..chain import id_hash, is_reviewer, is_seller_manager, onchain_group, onchain_seller
-from ..config import ALLOWED_MALLS, CATEGORIES
+from ..config import ALLOWED_MALLS, CATEGORIES, settings
 from ..errors import ApiError
 from ..models import AgentLog, Product, Proposal, Seller
 
@@ -239,12 +240,34 @@ def check_mall_url(raw: str) -> tuple[str, str]:
     return raw, ALLOWED_MALLS[mall]
 
 
+def mall_quote(url: str) -> dict:
+    """쇼핑몰(mock)에서 지금 가격을 받아 온다. 현재 가격은 제안자가 아니라 쇼핑몰이 정한다"""
+    try:
+        res = httpx.get(f"{settings().mock_url}/shop/api/quote", params={"url": url}, timeout=10)
+        res.raise_for_status()
+        return res.json()
+    except (httpx.HTTPError, ValueError):
+        raise ApiError(502, "쇼핑몰에서 가격을 불러오지 못했어요. 잠시 후 다시 시도해 주세요.")
+
+
+class PreviewIn(BaseModel):
+    url: str = Field(description="상품 링크")
+
+
+@router.post("/proposals/preview", summary="제안할 상품의 현재 가격 조회")
+def proposal_preview(body: PreviewIn, _: CurrentUser = AUTH):
+    """링크를 확인하고 쇼핑몰의 지금 가격·재고를 돌려준다 (제안 화면이 현재 가격을 자동으로 채운다)"""
+    url, _merchant = check_mall_url(body.url)
+    q = mall_quote(url)
+    return {"price": q["price"], "inStock": q["inStock"]}
+
+
 class ProposalIn(BaseModel):
     url: str = Field(description="상품 링크 (쿠팡·네이버 스마트스토어·11번가 https)")
     name: str = Field(min_length=2, max_length=60, description="상품명")
     category: str = Field(description="카테고리 (config.CATEGORIES 중 하나)")
     option: str = Field(min_length=1, max_length=40, description="옵션")
-    currentPrice: int = Field(gt=0, description="지금 쇼핑몰 가격 (원)")
+    currentPrice: int = Field(default=0, ge=0, description="무시됨 — 서버가 쇼핑몰에서 직접 읽는다 (예전 클라이언트 호환용)")
     maxPrice: int = Field(gt=0, description="이 가격을 넘으면 결제하지 않는 상한 (원)")
     targetQty: int = Field(ge=2, le=1000, description="목표 수량")
     maxPerUser: int = Field(ge=1, description="1인 최대 수량")
@@ -262,8 +285,6 @@ class ProposalIn(BaseModel):
     def check(self):
         if self.maxPerUser > self.targetQty:
             raise ValueError("1인 최대는 목표 수량 이하")
-        if self.maxPrice < self.currentPrice:
-            raise ValueError("최대 가격은 현재 가격 이상")
         return self
 
 
@@ -300,6 +321,9 @@ def proposals_query():
 def proposal_create(body: ProposalIn, user: CurrentUser = AUTH, db: Session = DB):
     """쿠팡·네이버 스마트스토어·11번가 https 링크만 받는다. 공구 담당자가 검토 후 체인에 공구를 연다"""
     url, merchant_id = check_mall_url(body.url)
+    current_price = mall_quote(url)["price"]
+    if body.maxPrice < current_price:
+        raise ApiError(400, f"최대 가격은 지금 쇼핑몰 가격({current_price:,}원) 이상이어야 해요.")
     now = now_ms()
     p = Product(
         id=f"product:{short_id()}",
@@ -307,7 +331,7 @@ def proposal_create(body: ProposalIn, user: CurrentUser = AUTH, db: Session = DB
         name=body.name.strip(),
         category=body.category,
         option=body.option.strip(),
-        original_price=body.currentPrice,
+        original_price=current_price,
         price=body.maxPrice,
         description=body.reason.strip(),
         url=url,

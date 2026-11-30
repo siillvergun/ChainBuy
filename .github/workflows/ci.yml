@@ -171,7 +171,7 @@ jobs:
         run: |
           (cd blockchain && npm ci)
           (cd backend/smoke && npm ci)
-          pip install -r backend/server/requirements.txt
+          pip install -r backend/server/requirements.txt -r mock/requirements.txt
 
       # 로컬 체인을 백그라운드로 띄우고 RPC가 응답할 때까지 대기
       - name: Start local chain
@@ -190,6 +190,16 @@ jobs:
         run: |
           npm run deploy:local
           npm run seed:local
+
+      # 외부 상품 제안 시 API가 mock 쇼핑몰에서 현재 가격을 읽는다
+      - name: Start mock services
+        working-directory: mock
+        run: |
+          uvicorn app.main:app --port 4100 > ../mock.log 2>&1 &
+          for i in $(seq 1 30); do
+            curl -sf "http://localhost:4100/shop/api/quote?url=https://www.coupang.com/vp/products/1" && break
+            sleep 1
+          done
 
       # 테이블 생성 후 API를 백그라운드로 띄우고 /health가 응답할 때까지 대기
       - name: Start API
@@ -212,4 +222,5 @@ jobs:
         if: failure()
         run: |
           echo "── API ──"; tail -n 100 api.log || true
+          echo "── mock ──"; tail -n 50 mock.log || true
           echo "── hardhat ──"; tail -n 50 hardhat.log || true

@@ -6,6 +6,7 @@
 - 주문은 카드로만 받고, 카드 발급사에 결제 승인을 요청한다
 """
 
+import hashlib
 import html
 import secrets
 import time
@@ -28,7 +29,27 @@ class LookupIn(BaseModel):
     url: str
     name: str = ""
     option: str = ""
-    price: int = Field(default=0, ge=0)  # 처음 보는 링크면 이 값으로 상품을 만든다 (제안 시 입력한 현재가)
+    price: int = Field(default=0, ge=0)  # 처음 보는 링크면 이 값으로 상품을 만든다 (0이면 쇼핑몰이 정한 가격)
+
+
+def _list_price(key: str) -> int:
+    """처음 보는 링크의 가격: 링크마다 항상 같은 값 (10,000~59,900원, 100원 단위)"""
+    digest = int(hashlib.sha256(key.encode()).hexdigest(), 16)
+    return 10_000 + (digest % 500) * 100
+
+
+def _find(key: str) -> dict | None:
+    return next((x for x in store.table("products").values() if x["url"] == key), None)
+
+
+@router.get("/api/quote")
+def quote(url: str):
+    """링크 → 지금 가격·재고 (상품을 만들지 않는다). 공구 제안 화면이 현재 가격을 채울 때 쓴다"""
+    key = _key(url)
+    p = _find(key)
+    if p:
+        return {"price": p["price"], "inStock": p["stock"] > 0}
+    return {"price": _list_price(key), "inStock": True}
 
 
 @router.post("/api/lookup")
@@ -36,10 +57,10 @@ def lookup(body: LookupIn):
     """허용 쇼핑몰 링크 → mock 상품 (없으면 만든다)"""
     products = store.table("products")
     key = _key(body.url)
-    p = next((x for x in products.values() if x["url"] == key), None)
+    p = _find(key)
     if not p:
         pid = f"p_{secrets.token_hex(4)}"
-        p = {"id": pid, "url": key, "name": body.name or "상품", "options": [body.option] if body.option else ["기본"], "price": body.price or 10000, "stock": 100}
+        p = {"id": pid, "url": key, "name": body.name or "상품", "options": [body.option] if body.option else ["기본"], "price": body.price or _list_price(key), "stock": 100}
         products[pid] = p
         store.save()
     return p
