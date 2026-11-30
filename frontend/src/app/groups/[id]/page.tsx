@@ -79,7 +79,7 @@ function Detail({ g, refetch }: { g: GroupView; refetch: () => void }) {
             <p className="-mt-2 break-all text-xs text-muted">
               제안된 링크: {g.product.url}
               <br />
-              실제 쇼핑몰은 자동 접근을 막아서, 상품명·가격은 데모 쇼핑몰 기준이에요.
+              주문·결제는 데모 쇼핑몰에서 진행돼요. 11번가는 실제 상품명·가격을 읽어 오고, 자동 접근을 막는 쿠팡·스마트스토어는 데모 상품으로 대신해요.
             </p>
           )}
           {g.product?.description && <p className="text-[15px] leading-6 text-[#4A4A4A]">{g.product.description}</p>}
