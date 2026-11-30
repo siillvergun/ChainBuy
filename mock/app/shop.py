@@ -138,6 +138,13 @@ def product_page(pid: str):
 <p class="stock">{stock}</p><label>옵션 <select>{opts}</select></label></body>"""
 
 
+@router.get("/view", response_class=HTMLResponse)
+def product_page_by_link(url: str):
+    """링크로 상품 화면 보기. 공구 화면의 '데모 쇼핑몰 상품 페이지'가 여기로 연결된다 (처음 보는 링크면 상품을 만든다)"""
+    p = lookup(LookupIn(url=url))
+    return product_page(p["id"])
+
+
 class CardIn(BaseModel):
     number: str
     cvc: str
