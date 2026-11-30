@@ -7,6 +7,7 @@ import { CATEGORIES } from "@/lib/categories";
 import { useAuth } from "@/components/AuthProvider";
 import { LoginGate } from "@/components/LoginGate";
 import { Field, Notice } from "@/components/Field";
+import { deadlineFromInput, defaultDeadlineInput, earliestDeadlineInput } from "@/lib/createdGroup";
 
 const ALLOWED = ["coupang.com", "smartstore.naver.com", "11st.co.kr"];
 
@@ -60,9 +61,9 @@ const empty = {
   option: "",
   currentPrice: 0,
   maxPrice: 0,
-  targetQty: 10,
+  minParticipants: 10,
   maxPerUser: 2,
-  days: 5,
+  deadline: defaultDeadlineInput(5),
   reason: "",
 };
 
@@ -138,7 +139,8 @@ function ProposalForm() {
     setBusy(true);
     setError(null);
     try {
-      setDone(await api<Proposal>("/proposals", { token: session!.token, body: f }));
+      const body = { ...f, deadline: Number(deadlineFromInput(f.deadline)) };
+      setDone(await api<Proposal>("/proposals", { token: session!.token, body }));
       setF(empty);
     } catch (err) {
       setError((err as Error).message);
@@ -209,17 +211,17 @@ function ProposalForm() {
             <input className="input" type="number" min={1} required value={f.maxPrice || ""} onChange={(e) => setF({ ...f, maxPrice: Number(e.target.value) })} />
           </Field>
         </div>
-        <Field label="목표 수량">
-          <input className="input" type="number" min={2} value={f.targetQty} onChange={(e) => setF({ ...f, targetQty: Number(e.target.value) })} />
-        </Field>
         <div className="grid grid-cols-2 gap-3">
-          <Field label="1인 최대">
-            <input className="input" type="number" min={1} value={f.maxPerUser} onChange={(e) => setF({ ...f, maxPerUser: Number(e.target.value) })} />
+          <Field label="최소 인원 (명)" hint="마감 때 이만큼 모이면 성사">
+            <input className="input" type="number" min={2} required value={f.minParticipants} onChange={(e) => setF({ ...f, minParticipants: Number(e.target.value) })} />
           </Field>
-          <Field label="모집 기간 (일)">
-            <input className="input" type="number" min={1} max={30} value={f.days} onChange={(e) => setF({ ...f, days: Number(e.target.value) })} />
+          <Field label="1인 최대 (개)">
+            <input className="input" type="number" min={1} required value={f.maxPerUser} onChange={(e) => setF({ ...f, maxPerUser: Number(e.target.value) })} />
           </Field>
         </div>
+        <Field label="마감 일시" hint="이때 최소 인원이 안 되면 전액 환불">
+          <input className="input" type="datetime-local" required min={earliestDeadlineInput(10)} value={f.deadline} onChange={(e) => setF({ ...f, deadline: e.target.value })} />
+        </Field>
       </div>
       <Field label="추천 이유 (선택)">
         <textarea className="input h-24 py-3" value={f.reason} onChange={(e) => setF({ ...f, reason: e.target.value })} placeholder="써 보니 좋았던 점을 적어 주세요" />

@@ -5,7 +5,7 @@ import { useMemo } from "react";
 import { useReadContracts } from "wagmi";
 import { chainBuyAbi } from "@/lib/contracts.generated";
 import { CHAINBUY_ADDRESS } from "@/lib/config";
-import { GroupView, STATUS_LABEL, remaining, won } from "@/lib/groups";
+import { GroupView, STATUS_LABEL, peoplePercent, remaining, won } from "@/lib/groups";
 import { ONGOING, useGroups } from "@/lib/hooks";
 import { ProductThumb } from "./ProductThumb";
 
@@ -44,7 +44,7 @@ export function useParticipations(address: `0x${string}` | undefined) {
 /** 참여한 상품 한 줄: 무엇을, 몇 개, 얼마 예치했고, 지금 어디까지 왔는지, 내가 할 일 */
 export function ParticipationRow({ x }: { x: Participation }) {
   const { g, p, refundable } = x;
-  const pct = Math.min(100, Math.round((g.totalQty / g.targetQty) * 100));
+  const pct = peoplePercent(g);
   const todo =
     refundable > 0n
       ? `${won(refundable)} 환불 받기`
@@ -69,7 +69,7 @@ export function ParticipationRow({ x }: { x: Participation }) {
               <span className="h-1.5 w-24 overflow-hidden rounded-full bg-line">
                 <span className="block h-full bg-accent" style={{ width: `${pct}%` }} />
               </span>
-              {g.totalQty}/{g.targetQty}개 · {remaining(g.deadline)}
+              {g.participantCount}/{g.minParticipants}명 · {remaining(g.deadline)}
             </span>
           )}
         </div>

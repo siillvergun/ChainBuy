@@ -2,6 +2,7 @@
 
 import random
 import secrets
+import time
 from urllib.parse import urlparse
 
 import httpx
@@ -20,6 +21,8 @@ from ..models import AgentLog, Product, Proposal, Seller
 
 router = APIRouter(route_class=CommitRoute)
 
+MIN_DEADLINE_SECONDS = 10 * 60  # 제안 마감은 최소 10분 뒤 (시연에서 바로 마감까지 보여 줄 수 있게)
+MAX_DEADLINE_SECONDS = 30 * 86_400  # 최대 30일 뒤
 TINTS = ["#EEF2F7", "#F1E8DC", "#E7EEE6", "#F2F4EE", "#EEF5F3", "#F4F1EC", "#F3ECE4", "#EDEBE3"]
 
 
@@ -270,9 +273,9 @@ class ProposalIn(BaseModel):
     option: str = Field(min_length=1, max_length=40, description="옵션 (쇼핑몰 옵션 중 하나)")
     currentPrice: int = Field(default=0, ge=0, description="무시됨 — 서버가 쇼핑몰에서 직접 읽는다 (예전 클라이언트 호환용)")
     maxPrice: int = Field(gt=0, description="이 가격을 넘으면 결제하지 않는 상한 (원)")
-    targetQty: int = Field(ge=2, le=1000, description="목표 수량")
-    maxPerUser: int = Field(ge=1, description="1인 최대 수량")
-    days: int = Field(ge=1, le=30, description="모집 기간 (일)")
+    minParticipants: int = Field(ge=2, le=1000, description="최소 참여 인원 (마감 때 이만큼 모이면 성사)")
+    maxPerUser: int = Field(ge=1, le=100, description="1인 최대 수량")
+    deadline: int = Field(description="마감 시각 (unix 초)")
     reason: str = Field(default="", max_length=300, description="제안 이유")
 
     @field_validator("category")
@@ -282,11 +285,16 @@ class ProposalIn(BaseModel):
             raise ValueError("카테고리가 올바르지 않아요")
         return v
 
-    @model_validator(mode="after")
-    def check(self):
-        if self.maxPerUser > self.targetQty:
-            raise ValueError("1인 최대는 목표 수량 이하")
-        return self
+    @field_validator("deadline")
+    @classmethod
+    def valid_deadline(cls, v):
+        now = time.time()
+        # 담당자가 검토하고 체인에 공구를 열 시간이 필요하므로 최소 10분 뒤
+        if v < now + MIN_DEADLINE_SECONDS:
+            raise ValueError("마감은 지금부터 10분 이후로 골라 주세요")
+        if v > now + MAX_DEADLINE_SECONDS:
+            raise ValueError("마감은 30일 안으로 골라 주세요")
+        return v
 
 
 def proposal_out(pr: Proposal, p: Product) -> dict:
@@ -303,9 +311,9 @@ def proposal_out(pr: Proposal, p: Product) -> dict:
         "url": p.url,
         "currentPrice": p.original_price,
         "maxPrice": pr.max_price,
-        "targetQty": pr.target_qty,
+        "minParticipants": pr.min_participants,
         "maxPerUser": pr.max_per_user,
-        "days": pr.days,
+        "deadline": pr.deadline,
         "reason": pr.reason,
         "status": pr.status,
         "rejectReason": pr.reject_reason,
@@ -349,9 +357,9 @@ def proposal_create(body: ProposalIn, user: CurrentUser = AUTH, db: Session = DB
         product_id=p.id,
         merchant_id=merchant_id,
         max_price=body.maxPrice,
-        target_qty=body.targetQty,
+        min_participants=body.minParticipants,
         max_per_user=body.maxPerUser,
-        days=body.days,
+        deadline=body.deadline,
         reason=body.reason.strip(),
         status="pending",
         created_at=now,

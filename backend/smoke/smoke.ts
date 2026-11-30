@@ -108,21 +108,21 @@ async function main() {
   check("판매자 상품 등록", r.status === 201, `${r.status} ${JSON.stringify(r.data)}`);
   const product = r.data;
 
-  const params = (price: number, target: number, perUser: number, d: number, productHash: Hex) => ({
+  const params = (price: number, minPeople: number, perUser: number, deadline: bigint, productHash: Hex) => ({
     productHash,
     maxPrice: BigInt(price) * 1_000_000n,
-    targetQty: target,
+    minParticipants: minPeople,
     maxPerUser: perUser,
-    deadline: days(d),
+    deadline,
   });
-  const rc = await send(seller.w, "createListedGroup", [keccak256(toBytes(sellerId)), params(23900, 20, 2, 3, product.productHash)]);
+  const rc = await send(seller.w, "createListedGroup", [keccak256(toBytes(sellerId)), params(23900, 10, 2, days(3), product.productHash)]);
   const listedId = (await client.readContract({ ...cb, functionName: "groupCount", args: [] })) as bigint;
   const g = (await client.readContract({ ...cb, functionName: "getGroup", args: [listedId] })) as { creator: string; payee: string; productHash: string };
   check("판매자 지갑으로 공구 열기", rc.status === "success" && g.payee === seller.address && g.productHash === product.productHash, `#${listedId}`);
 
   let reverted = false;
   try {
-    await send(proposer.w, "createListedGroup", [keccak256(toBytes(sellerId)), params(23900, 20, 2, 3, product.productHash)]);
+    await send(proposer.w, "createListedGroup", [keccak256(toBytes(sellerId)), params(23900, 10, 2, days(3), product.productHash)]);
   } catch {
     reverted = true;
   }
@@ -145,9 +145,9 @@ async function main() {
     option: mallOption,
     currentPrice: 1, // 서버가 무시하고 쇼핑몰 가격을 쓴다
     maxPrice: mallPrice + 2000,
-    targetQty: 10,
+    minParticipants: 10,
     maxPerUser: 2,
-    days: 5,
+    deadline: Number(days(5)),
     reason: "매달 쓰는 세제라 같이 사면 좋을 것 같아요",
   };
   r = await api("/proposals", { token: proposer.token, body: { ...proposal, url: "https://evil-mall.com/item/1" } });
@@ -156,8 +156,10 @@ async function main() {
   check("https 아닌 링크 거부", r.status === 400);
   r = await api("/proposals", { token: proposer.token, body: { ...proposal, option: "쇼핑몰에 없는 옵션" } });
   check("쇼핑몰에 없는 옵션 거부", r.status === 400, r.data?.error);
+  r = await api("/proposals", { token: proposer.token, body: { ...proposal, deadline: Math.floor(Date.now() / 1000) + 300 } });
+  check("마감이 10분 안이면 거부", r.status === 400, r.data?.error);
   r = await api("/proposals", { token: proposer.token, body: proposal });
-  check("외부 상품 제안 → 대기", r.status === 201 && r.data.status === "pending", `${r.status}`);
+  check("외부 상품 제안 → 대기", r.status === 201 && r.data.status === "pending" && r.data.deadline === proposal.deadline && r.data.minParticipants === 10, `${r.status}`);
   check("현재 가격은 쇼핑몰 가격으로 저장", r.data?.currentPrice === mallPrice, `${r.data?.currentPrice}`);
   check("상품명은 쇼핑몰 상품명으로 저장", r.data?.name === mallName, r.data?.name);
   const prop = r.data;
@@ -165,7 +167,7 @@ async function main() {
   r = await api(`/admin/proposals/${prop.id}/approve`, { token: reviewer.token, body: { groupId: Number(listedId) } });
   check("체인 공구와 맞지 않으면 승인 불가", r.status === 409);
 
-  await send(reviewer.w, "createExternalGroup", [prop.merchantIdHash, proposer.address, params(prop.maxPrice, prop.targetQty, prop.maxPerUser, prop.days, prop.productHash)]);
+  await send(reviewer.w, "createExternalGroup", [prop.merchantIdHash, proposer.address, params(prop.maxPrice, prop.minParticipants, prop.maxPerUser, BigInt(prop.deadline), prop.productHash)]);
   const extId = (await client.readContract({ ...cb, functionName: "groupCount", args: [] })) as bigint;
   r = await api(`/admin/proposals/${prop.id}/approve`, { token: reviewer.token, body: { groupId: Number(extId) } });
   check("체인 생성 후 제안 승인", r.status === 200 && r.data.groupId === Number(extId), `#${extId}`);

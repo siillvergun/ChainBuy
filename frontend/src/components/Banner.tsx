@@ -6,7 +6,7 @@ import { useEffect, useRef, useState } from "react";
 type Slide = { kicker: string; kickerColor?: string; title: string; sub: string; href: string; cta: string; bg: string; fg: string };
 
 const SLIDES: Slide[] = [
-  { kicker: "기획전", title: "겨울 캠핑 공구전", sub: "의자·랜턴·텀블러 최대 30% · 목표 인원이 차면 바로 출발", href: "/groups?cat=%EC%BA%A0%ED%95%91", cta: "보러 가기", bg: "#1F3A2E", fg: "#FFFFFF" },
+  { kicker: "기획전", title: "겨울 캠핑 공구전", sub: "의자·랜턴·텀블러 최대 30% · 최소 인원이 모이면 마감일에 출발", href: "/groups?cat=%EC%BA%A0%ED%95%91", cta: "보러 가기", bg: "#1F3A2E", fg: "#FFFFFF" },
   { kicker: "판매자 특가", title: "판매자가 직접 연 공구", sub: "구매자 수수료 0원 · 결제 즉시 판매자 정산", href: "/groups?kind=listed", cta: "보러 가기", bg: "#FFE7DD", fg: "#111111" },
   { kicker: "이번 주", title: "커피 원두 공구", sub: "산지 원두 1kg부터 · 인원 미달이면 전액 환불", href: "/groups?cat=%EC%8B%9D%ED%92%88", cta: "보러 가기", bg: "#F1E8DC", fg: "#111111" },
   { kicker: "써 보고 좋았던 상품", kickerColor: "#D9411E", title: "내가 직접 공구 열기", sub: "판매자 특가 상품이나 대형 쇼핑몰 상품으로", href: "/create", cta: "공구 열기", bg: "#FFF1EC", fg: "#111111" },

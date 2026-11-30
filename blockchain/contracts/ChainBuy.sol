@@ -73,7 +73,7 @@ contract ChainBuy is AccessControl, ReentrancyGuard, Pausable {
     struct GroupParams {
         bytes32 productHash; // 상품 링크·조건·스냅샷 해시
         uint256 maxPrice; // 1개당 최대 가격 (토큰 최소 단위)
-        uint32 targetQty; // 목표 수량 (= 모집 상한)
+        uint32 minParticipants; // 최소 참여 인원. 마감 때 이만큼 모이면 성사
         uint32 maxPerUser; // 1인 최대 수량
         uint64 deadline; // 마감 시각 (unix)
     }
@@ -87,9 +87,10 @@ contract ChainBuy is AccessControl, ReentrancyGuard, Pausable {
         uint16 feeBps; // 생성 시점 수수료율
         bytes32 productHash;
         uint256 maxPrice;
-        uint32 targetQty;
+        uint32 minParticipants;
         uint32 maxPerUser;
         uint32 totalQty;
+        uint32 participantCount; // 지금 참여 중인 사람 수
         uint32 settledQty; // 수수료 처리가 끝난 수량
         uint64 deadline;
         uint64 pendingSince; // 목표 달성(확인 대기) 시각
@@ -146,7 +147,7 @@ contract ChainBuy is AccessControl, ReentrancyGuard, Pausable {
         address payee,
         uint16 feeBps,
         uint256 maxPrice,
-        uint32 targetQty,
+        uint32 minParticipants,
         uint64 deadline
     );
     event Deposited(uint256 indexed id, address indexed user, uint32 qty, uint256 amount);
@@ -303,8 +304,7 @@ contract ChainBuy is AccessControl, ReentrancyGuard, Pausable {
         returns (uint256 id)
     {
         if (
-            p.maxPrice == 0 || p.targetQty == 0 || p.maxPerUser == 0 || p.maxPerUser > p.targetQty
-                || p.deadline <= block.timestamp
+            p.maxPrice == 0 || p.minParticipants == 0 || p.maxPerUser == 0 || p.deadline <= block.timestamp
         ) revert InvalidParams();
 
         id = ++groupCount;
@@ -317,11 +317,11 @@ contract ChainBuy is AccessControl, ReentrancyGuard, Pausable {
         g.feeBps = feeBps;
         g.productHash = p.productHash;
         g.maxPrice = p.maxPrice;
-        g.targetQty = p.targetQty;
+        g.minParticipants = p.minParticipants;
         g.maxPerUser = p.maxPerUser;
         g.deadline = p.deadline;
 
-        emit GroupCreated(id, kind, creator, partyId, payee, g.feeBps, p.maxPrice, p.targetQty, p.deadline);
+        emit GroupCreated(id, kind, creator, partyId, payee, g.feeBps, p.maxPrice, p.minParticipants, p.deadline);
     }
 
     // ─────────────────────────────── 참여·마감 ───────────────────────────────
@@ -332,9 +332,10 @@ contract ChainBuy is AccessControl, ReentrancyGuard, Pausable {
         if (g.status != Status.OPEN) revert WrongStatus(g.status);
         if (block.timestamp >= g.deadline) revert DeadlinePassed();
         Participant storage p = _participants[id][msg.sender];
-        if (qty == 0 || p.qty + qty > g.maxPerUser || g.totalQty + qty > g.targetQty) revert QtyLimit();
+        if (qty == 0 || p.qty + qty > g.maxPerUser) revert QtyLimit();
 
         uint256 amount = depositAmount(id, qty);
+        if (p.qty == 0) g.participantCount += 1;
         p.qty += qty;
         p.deposited += amount;
         p.recipientHash = recipientHash;
@@ -354,20 +355,22 @@ contract ChainBuy is AccessControl, ReentrancyGuard, Pausable {
 
         uint256 amount = p.deposited;
         g.totalQty -= p.qty;
+        g.participantCount -= 1;
         delete _participants[id][msg.sender];
 
         token.safeTransfer(msg.sender, amount);
         emit Withdrawn(id, msg.sender, amount);
     }
 
-    /// @notice 마감 판정. 마감 시각 이후 또는 목표 수량이 다 차면 누구나 호출 (RF-01).
+    /// @notice 마감 판정. 마감 시각이 지나면 누구나 호출 (RF-01).
+    /// 최소 인원 이상 모였으면 상품 확인 단계로, 아니면 실패(전액 환불)로 넘어간다.
     function finalize(uint256 id) external {
         Group storage g = _groups[id];
         if (g.status != Status.OPEN) revert WrongStatus(g.status);
-        bool full = g.totalQty == g.targetQty;
-        if (!full && block.timestamp < g.deadline) revert NotFinalizable();
+        if (block.timestamp < g.deadline) revert NotFinalizable();
 
-        if (full) {
+        bool enoughPeople = g.participantCount >= g.minParticipants;
+        if (enoughPeople) {
             g.status = Status.PENDING_CHECK;
             g.pendingSince = uint64(block.timestamp);
         } else {

@@ -6,7 +6,7 @@ import { useQuery } from "@tanstack/react-query";
 import { api, Proposal, Seller, STATUS_KO } from "@/lib/api";
 import { chainBuyAbi } from "@/lib/contracts.generated";
 import { CHAINBUY_ADDRESS } from "@/lib/config";
-import { createdGroupId, deadlineIn } from "@/lib/createdGroup";
+import { createdGroupId } from "@/lib/createdGroup";
 import { toToken } from "@/lib/groups";
 import { useTx } from "@/lib/useTx";
 import { useAuth } from "@/components/AuthProvider";
@@ -164,6 +164,8 @@ function Proposals({ token }: { token: string }) {
 function ProposalRow({ p, token, onDone }: { p: Proposal; token: string; onDone: () => void }) {
   const tx = useTx();
   const [error, setError] = useState<string | null>(null);
+  // 제안한 마감 시각이 이미 지났으면 체인이 공구 생성을 거부하므로 승인할 수 없다
+  const deadlinePassed = p.deadline * 1000 <= Date.now();
 
   const approve = async () => {
     setError(null);
@@ -176,7 +178,7 @@ function ProposalRow({ p, token, onDone }: { p: Proposal; token: string; onDone:
         args: [
           p.merchantIdHash,
           p.proposer,
-          { productHash: p.productHash, maxPrice: toToken(p.maxPrice), targetQty: p.targetQty, maxPerUser: p.maxPerUser, deadline: deadlineIn(p.days) },
+          { productHash: p.productHash, maxPrice: toToken(p.maxPrice), minParticipants: p.minParticipants, maxPerUser: p.maxPerUser, deadline: BigInt(p.deadline) },
         ],
       });
       const groupId = createdGroupId(receipt);
@@ -206,8 +208,8 @@ function ProposalRow({ p, token, onDone }: { p: Proposal; token: string; onDone:
         <div className="min-w-[260px] flex-1">
           <strong className="text-base">{p.name}</strong>
           <p className="text-sm text-muted">
-            {p.category} · {p.option} · 현재 {p.currentPrice.toLocaleString()}원 / 최대 {p.maxPrice.toLocaleString()}원 · 목표 {p.targetQty}개 · 1인{" "}
-            {p.maxPerUser}개 · {p.days}일
+            {p.category} · {p.option} · 현재 {p.currentPrice.toLocaleString()}원 / 최대 {p.maxPrice.toLocaleString()}원 · 최소 {p.minParticipants}명 · 1인{" "}
+            {p.maxPerUser}개 · {new Date(p.deadline * 1000).toLocaleString("ko-KR")} 마감
           </p>
           <a href={p.url} target="_blank" rel="noreferrer" className="break-all text-sm font-bold text-accent">
             {p.url} ↗
@@ -226,8 +228,8 @@ function ProposalRow({ p, token, onDone }: { p: Proposal; token: string; onDone:
       </div>
       {p.status === "pending" && (
         <div className="mt-4 flex gap-2">
-          <button type="button" className="btn-primary" disabled={!!tx.pending} onClick={approve}>
-            {tx.pending ?? "승인 (공구 생성)"}
+          <button type="button" className="btn-primary" disabled={!!tx.pending || deadlinePassed} onClick={approve}>
+            {tx.pending ?? (deadlinePassed ? "마감 시각이 지났어요" : "승인 (공구 생성)")}
           </button>
           <button type="button" className="btn-line" onClick={reject}>
             거절

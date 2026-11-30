@@ -518,7 +518,7 @@
     {
      "indexed": false,
      "internalType": "uint32",
-     "name": "targetQty",
+     "name": "minParticipants",
      "type": "uint32"
     },
     {
@@ -1052,7 +1052,7 @@
       },
       {
        "internalType": "uint32",
-       "name": "targetQty",
+       "name": "minParticipants",
        "type": "uint32"
       },
       {
@@ -1103,7 +1103,7 @@
       },
       {
        "internalType": "uint32",
-       "name": "targetQty",
+       "name": "minParticipants",
        "type": "uint32"
       },
       {
@@ -1333,7 +1333,7 @@
       },
       {
        "internalType": "uint32",
-       "name": "targetQty",
+       "name": "minParticipants",
        "type": "uint32"
       },
       {
@@ -1344,6 +1344,11 @@
       {
        "internalType": "uint32",
        "name": "totalQty",
+       "type": "uint32"
+      },
+      {
+       "internalType": "uint32",
+       "name": "participantCount",
        "type": "uint32"
       },
       {

@@ -1,9 +1,9 @@
 {
   "network": "sepolia",
   "chainId": 11155111,
-  "ChainBuyUSD": "0x54D2C09A1ceBcFE290F02926A72674553D0904F3",
-  "ChainBuy": "0x36494609327DD217d04f97f7793cdd69D7ab6C26",
-  "deployBlock": 12225132,
+  "ChainBuyUSD": "0x1720E934064Ee4e370C4a767CEeca731aB39cd95",
+  "ChainBuy": "0xC0228Df3f4696d0841B86EFa1125722CD031215b",
+  "deployBlock": 12243001,
   "feeBps": 500,
   "roles": {
     "admin": "0x6E958D4B1baADBfA5e1eC1bdf4F554a1b617f1d8",
@@ -18,8 +18,8 @@
   },
   "accountAbstraction": {
     "entryPoint": "0x0000000071727De22E5E9d8BAf0edAc6f37da032",
-    "accountFactory": "0x732B44C990026209e32D366606C6C3EE7d8CFEE6",
-    "paymaster": "0xe41221b7af4C6ec146B74D0eebA6E4156CB2Bef7",
+    "accountFactory": "0xE443fF5a2930E0bc3130dbe3F30e3588D43bd49C",
+    "paymaster": "0x35CEA91048a5Fa9D7803d33Df76459333F3A0fb6",
     "sponsor": "0x2C4Cf0E24066e02b5439Bd7dA0D2e4b114BBb9Ce"
   }
 }

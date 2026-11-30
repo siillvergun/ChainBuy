@@ -7,7 +7,7 @@ import { useAccount } from "wagmi";
 import { api, ApiProduct, Influencer, Seller } from "@/lib/api";
 import { chainBuyAbi } from "@/lib/contracts.generated";
 import { CHAINBUY_ADDRESS } from "@/lib/config";
-import { createdGroupId, deadlineIn } from "@/lib/createdGroup";
+import { createdGroupId, deadlineFromInput, defaultDeadlineInput, earliestDeadlineInput } from "@/lib/createdGroup";
 import { STATUS_LABEL, shortAddr, toToken, won } from "@/lib/groups";
 import { useGroups } from "@/lib/hooks";
 import { useTx } from "@/lib/useTx";
@@ -145,7 +145,7 @@ function ApprovedSeller({ seller }: { seller: Seller }) {
                 <Link href={`/seller/groups/${g.id}`} className="flex flex-wrap items-center gap-4 py-4">
                   <span className="min-w-[200px] flex-1 font-medium">{g.product?.name ?? `공구 #${g.id}`}</span>
                   <span className="text-sm text-muted">
-                    {g.totalQty}/{g.targetQty}개 · {won(g.maxPrice)}
+                    {g.participantCount}/{g.minParticipants}명 · {g.totalQty}개 · {won(g.maxPrice)}
                   </span>
                   <span className="rounded-full bg-[#F3F4F6] px-3 py-1 text-sm font-bold">{STATUS_LABEL[g.statusName]}</span>
                 </Link>
@@ -225,11 +225,13 @@ function ProductRow({ p, seller }: { p: ApiProduct; seller: Seller }) {
   const [open, setOpen] = useState(false);
   const tx = useTx();
   const { session } = useAuth();
-  const [o, setO] = useState({ price: p.price, target: 20, perUser: 2, days: 3, influencer: "" });
+  const [o, setO] = useState({ price: p.price, minPeople: 10, perUser: 2, deadline: defaultDeadlineInput(3), influencer: "" });
   const [created, setCreated] = useState<bigint | null>(null);
   const [tagMsg, setTagMsg] = useState<{ tone: "ok" | "error"; text: string } | null>(null);
   const influencers = useQuery({ queryKey: ["influencers"], queryFn: () => api<Influencer[]>("/influencers"), enabled: open });
-  const invalid = o.price <= 0 || o.target < 2 || o.perUser < 1 || o.perUser > o.target || o.days < 1;
+  // 판매자는 바로 공구를 열기 때문에 마감을 가깝게 잡을 수 있다 (시연용으로 10분 뒤부터)
+  const deadlineTooSoon = !o.deadline || deadlineFromInput(o.deadline) * 1000n < BigInt(Date.now() + 10 * 60_000);
+  const invalid = o.price <= 0 || o.minPeople < 2 || o.perUser < 1 || deadlineTooSoon;
 
   const openGroup = async () => {
     try {
@@ -239,7 +241,7 @@ function ProductRow({ p, seller }: { p: ApiProduct; seller: Seller }) {
         functionName: "createListedGroup",
         args: [
           seller.sellerIdHash,
-          { productHash: p.productHash, maxPrice: toToken(o.price), targetQty: o.target, maxPerUser: o.perUser, deadline: deadlineIn(o.days) },
+          { productHash: p.productHash, maxPrice: toToken(o.price), minParticipants: o.minPeople, maxPerUser: o.perUser, deadline: deadlineFromInput(o.deadline) },
         ],
       });
       const id = createdGroupId(receipt);
@@ -295,14 +297,14 @@ function ProductRow({ p, seller }: { p: ApiProduct; seller: Seller }) {
             <Field label="최대 가격 (원)" hint="실제 가격이 낮으면 차액 환불">
               <input className="input" type="number" min={1} value={o.price} onChange={(e) => setO({ ...o, price: Number(e.target.value) })} />
             </Field>
-            <Field label="목표 수량">
-              <input className="input" type="number" min={2} value={o.target} onChange={(e) => setO({ ...o, target: Number(e.target.value) })} />
+            <Field label="최소 인원 (명)">
+              <input className="input" type="number" min={2} value={o.minPeople} onChange={(e) => setO({ ...o, minPeople: Number(e.target.value) })} />
             </Field>
-            <Field label="1인 최대">
+            <Field label="1인 최대 (개)">
               <input className="input" type="number" min={1} value={o.perUser} onChange={(e) => setO({ ...o, perUser: Number(e.target.value) })} />
             </Field>
-            <Field label="모집 기간 (일)">
-              <input className="input" type="number" min={1} max={30} value={o.days} onChange={(e) => setO({ ...o, days: Number(e.target.value) })} />
+            <Field label="마감 일시" hint={deadlineTooSoon ? "10분 뒤 이후로 골라 주세요" : undefined}>
+              <input className="input" type="datetime-local" min={earliestDeadlineInput(10)} value={o.deadline} onChange={(e) => setO({ ...o, deadline: e.target.value })} />
             </Field>
           </div>
           <Field label="협찬 인플루언서 (선택)" hint="SNS 인증을 마친 인플루언서만 고를 수 있어요. 인플루언서가 수락하면 '광고 · 협찬' 배지가 붙어요">
