@@ -7,7 +7,7 @@ import { useAccount, useReadContracts } from "wagmi";
 import { useQuery } from "@tanstack/react-query";
 import { api, Activity } from "@/lib/api";
 import { useGroup, useMe, useMyParticipation, useSponsorTags } from "@/lib/hooks";
-import { useAuth } from "@/components/AuthProvider";
+import { staffRole, useAuth } from "@/components/AuthProvider";
 import { SponsorBadge } from "@/components/SponsorBadge";
 import { NetworkCheck } from "@/components/NetworkCheck";
 import { LikeButton } from "@/components/LikeButton";
@@ -262,6 +262,27 @@ function ActivityLog({ groupId }: { groupId: number }) {
   );
 }
 
+/** 담당자 지갑으로 본 공구: 참여 대신 담당자가 할 일을 안내한다 */
+function StaffPanel({ g, role, isReviewer }: { g: GroupView; role: string; isReviewer: boolean }) {
+  const waitingApproval = isReviewer && g.statusName === "PENDING_CHECK";
+  return (
+    <div className="flex flex-col gap-3 rounded-lg border-2 border-[#1E2A44] bg-[#F1F4F9] p-4 text-sm text-[#1E2A44]">
+      <strong className="text-base">관리자 모드 · {role}</strong>
+      <span>담당자 지갑은 공구에 참여할 수 없어요. 승인하는 사람이 참여자가 되면 이해관계가 생기기 때문이에요.</span>
+      {waitingApproval && (
+        <Link href="/admin" className="btn-primary h-12 text-base">
+          AI 확인 결과 보고 결제 승인하기 →
+        </Link>
+      )}
+      {!waitingApproval && (
+        <Link href="/admin" className="btn-line h-11">
+          관리 화면으로 →
+        </Link>
+      )}
+    </div>
+  );
+}
+
 function Actions({ g, refetch }: { g: GroupView; refetch: () => void }) {
   const { isConnected } = useAccount();
   // 참여·토큰 잔액은 MetaMask 주소가 아니라 그 주소가 주인인 스마트 지갑 기준 (가스비는 플랫폼이 냄)
@@ -304,6 +325,9 @@ function Actions({ g, refetch }: { g: GroupView; refetch: () => void }) {
     }
     void label;
   };
+
+  const role = staffRole(session);
+  if (role) return <StaffPanel g={g} role={role} isReviewer={!!session?.isReviewer} />;
 
   if (!isConnected) {
     return (

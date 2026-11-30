@@ -10,6 +10,7 @@ from sqlalchemy.orm import Session
 
 from .. import account_abstraction as aa
 from ..auth import AUTH, DB, CurrentUser, now_ms
+from ..chain import is_reviewer, is_seller_manager
 from ..db import CommitRoute
 from ..errors import ApiError
 from ..models import SmartAccount, SponsoredOperation
@@ -50,13 +51,23 @@ def require_quota(db: Session, account: str) -> None:
         raise ApiError(429, f"가스비 대납은 하루 {limit}번까지예요. 내일 다시 시도해 주세요.")
 
 
+def reject_staff_deposit(owner: str, account: str, call_data: bytes) -> None:
+    """담당자 지갑은 공구에 참여할 수 없다. 승인하는 사람이 참여자가 되면 이해관계가 생기기 때문"""
+    actions = aa.check_sponsored_calls(account, call_data)
+    is_staff = is_reviewer(owner) or is_seller_manager(owner)
+    if "참여" in actions and is_staff:
+        raise ApiError(403, "담당자 지갑은 공구에 참여할 수 없어요. 참여는 개인 지갑으로 해 주세요.")
+
+
 @router.post("/aa/prepare", summary="가스비 대납 요청 만들기")
 def prepare(body: PrepareIn, user: CurrentUser = AUTH, db: Session = DB):
     """서명할 UserOperation을 만든다. 응답의 userOpHash를 MetaMask로 서명해 /aa/send로 보낸다"""
     account = aa.account_of(user.address)
     remember_account(db, user.address, account)
     require_quota(db, account)
-    return aa.prepare(user.address, bytes.fromhex(body.callData[2:]))
+    call_data = bytes.fromhex(body.callData[2:])
+    reject_staff_deposit(user.address, account, call_data)
+    return aa.prepare(user.address, call_data)
 
 
 class SendIn(BaseModel):
@@ -69,7 +80,7 @@ def send(body: SendIn, user: CurrentUser = AUTH, db: Session = DB):
     op = aa.from_json(body.userOp)
     h = aa.verify_owner_signature(user.address, op)
     require_quota(db, op["sender"])
-    aa.check_sponsored_calls(op["sender"], op["callData"])
+    reject_staff_deposit(user.address, op["sender"], op["callData"])
 
     result = aa.submit(op, h)
     db.add(SponsoredOperation(user_op_hash="0x" + h.hex(), account=op["sender"], tx_hash=result["txHash"], success=result["success"], created_at=now_ms()))

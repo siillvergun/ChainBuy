@@ -4,6 +4,8 @@ import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useState } from "react";
 import { IconButtons, UtilityLinks } from "./AccountMenu";
+import { staffRole, useAuth } from "./AuthProvider";
+import { shortAddr } from "@/lib/groups";
 
 const NAV = [
   { href: "/", label: "홈" },
@@ -18,12 +20,26 @@ export function Header() {
   const router = useRouter();
   const pathname = usePathname();
   const [q, setQ] = useState("");
+  const { session } = useAuth();
+  const role = staffRole(session);
 
   return (
     <>
-      <div className="bg-ink px-4 py-2.5 text-center text-[13px] text-white">
-        모든 공동구매 안심결제 · 인원 미달이거나 가격이 오르면 전액 환불
-      </div>
+      {role ? (
+        <div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1 bg-[#1E2A44] px-4 py-2.5 text-[13px] text-white">
+          <span className="rounded bg-white/15 px-2 py-0.5 font-bold">관리자 모드</span>
+          <span>
+            {role} · {shortAddr(session!.address)} · 이 지갑으로는 공구에 참여할 수 없어요
+          </span>
+          <Link href="/admin" className="font-bold underline underline-offset-2">
+            관리 화면으로 →
+          </Link>
+        </div>
+      ) : (
+        <div className="bg-ink px-4 py-2.5 text-center text-[13px] text-white">
+          모든 공동구매 안심결제 · 인원 미달이거나 가격이 오르면 전액 환불
+        </div>
+      )}
       <header className="border-b border-line bg-white">
         <div className="mx-auto max-w-page px-4 md:px-6">
           <UtilityLinks />

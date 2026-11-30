@@ -202,3 +202,26 @@ def test_sponsor_policy_rejects_unrelated_calls(sponsored_targets, target, call)
     with pytest.raises(ApiError) as e:
         sponsored_targets.check_sponsored_calls(to_checksum_address(ACCOUNT), call_data)
     assert e.value.status == 400
+
+
+@pytest.mark.parametrize("is_staff, signature, blocked", [(True, "deposit", True), (True, "refund", False), (False, "deposit", False)])
+def test_staff_wallet_cannot_deposit(sponsored_targets, monkeypatch, is_staff, signature, blocked):
+    """담당자 지갑의 참여(deposit)만 막고, 환불 등 다른 동작과 일반 지갑은 그대로 둔다"""
+    from eth_utils import to_checksum_address
+
+    from app.routers import aa as aa_router
+
+    monkeypatch.setattr(aa_router, "is_reviewer", lambda address: is_staff)
+    monkeypatch.setattr(aa_router, "is_seller_manager", lambda address: False)
+    calls = {
+        "deposit": ("deposit(uint256,uint32,bytes32)", ["uint256", "uint32", "bytes32"], [1, 1, b"\x00" * 32]),
+        "refund": ("refund(uint256)", ["uint256"], [1]),
+    }
+    call_data = _account_call([(CHAINBUY, _function_call(*calls[signature]))])
+    owner = to_checksum_address("0x" + "1" * 40)
+    if blocked:
+        with pytest.raises(ApiError) as e:
+            aa_router.reject_staff_deposit(owner, to_checksum_address(ACCOUNT), call_data)
+        assert e.value.status == 403
+    else:
+        aa_router.reject_staff_deposit(owner, to_checksum_address(ACCOUNT), call_data)

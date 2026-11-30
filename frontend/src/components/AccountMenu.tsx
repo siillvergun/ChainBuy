@@ -9,7 +9,7 @@ import { api, Seller } from "@/lib/api";
 import { shortAddr } from "@/lib/groups";
 import { ONGOING, useMe, useMyGroups } from "@/lib/hooks";
 import { useSmartAccount } from "@/lib/smartAccount";
-import { useAuth } from "./AuthProvider";
+import { staffRole, useAuth } from "./AuthProvider";
 
 /**
  * 헤더 맨 위 작은 텍스트 줄 (쇼핑몰 레퍼런스: 로그인 | 회원가입 | 고객센터)
@@ -53,11 +53,21 @@ export function UtilityLinks() {
       </button>
     );
   }
-  items.push(
-    <Link key="seller" href="/seller" className="hover:text-ink">
-      {seller.data?.status === "approved" ? "판매자센터" : "판매자 입점"}
-    </Link>
-  );
+  const role = mounted ? staffRole(session) : null;
+  if (role) {
+    // 담당자는 판매자 입점 대신 관리 화면으로
+    items.push(
+      <Link key="admin" href="/admin" className="font-bold text-ink hover:text-accent">
+        관리 화면 ({role})
+      </Link>
+    );
+  } else {
+    items.push(
+      <Link key="seller" href="/seller" className="hover:text-ink">
+        {seller.data?.status === "approved" ? "판매자센터" : "판매자 입점"}
+      </Link>
+    );
+  }
 
   return (
     <div className="flex items-center justify-end pt-2.5 text-[13px] text-[#4A4A4A]">
@@ -79,6 +89,15 @@ export function IconButtons() {
   const mine = useMyGroups(account);
   const ongoing = mounted && session ? mine.filter((g) => ONGOING.has(g.statusName)).length : 0;
   const loginFirst = (to: string) => (mounted && session ? to : `/login?next=${encodeURIComponent(to)}`);
+
+  // 담당자는 공구를 열거나 참여하지 않으므로 관리 화면 바로가기만 둔다
+  if (mounted && staffRole(session)) {
+    return (
+      <nav aria-label="바로가기" className="ml-auto flex items-center sm:gap-3">
+        <IconLink href="/admin" label="관리 화면" icon={<path d="M12 3l7 3v5c0 4.6-3 8.4-7 10-4-1.6-7-5.4-7-10V6l7-3z" />} />
+      </nav>
+    );
+  }
 
   return (
     <nav aria-label="바로가기" className="ml-auto flex items-center sm:gap-3">
