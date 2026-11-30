@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { api, Proposal } from "@/lib/api";
 import { CATEGORIES } from "@/lib/categories";
 import { useAuth } from "@/components/AuthProvider";
@@ -9,6 +9,13 @@ import { LoginGate } from "@/components/LoginGate";
 import { Field, Notice } from "@/components/Field";
 
 const ALLOWED = ["coupang.com", "smartstore.naver.com", "11st.co.kr"];
+
+/** 최대 가격 기본값: 현재 가격 +10%, 100원 단위로 올림 */
+function defaultMaxPrice(currentPrice: number) {
+  return Math.ceil((currentPrice * 1.1) / 100) * 100;
+}
+
+type Quote = { price: number; inStock: boolean };
 
 /**
  * 공동구매 열기
@@ -71,6 +78,39 @@ function ProposalForm() {
   }
   const allowed = f.url.startsWith("https://") && ALLOWED.some((d) => host === d || host.endsWith(`.${d}`));
 
+  // 현재 가격은 제안자가 쓰지 않고, 링크를 넣으면 쇼핑몰에서 읽어 온다
+  const [quote, setQuote] = useState<Quote | null>(null);
+  const [quoteError, setQuoteError] = useState<string | null>(null);
+  const [quoting, setQuoting] = useState(false);
+
+  useEffect(() => {
+    setQuote(null);
+    setQuoteError(null);
+    if (!allowed) return;
+    let cancelled = false;
+    // 입력이 멈춘 뒤 0.5초 후에 한 번만 조회한다
+    const timer = setTimeout(async () => {
+      setQuoting(true);
+      try {
+        const q = await api<Quote>("/proposals/preview", { token: session!.token, body: { url: f.url } });
+        if (cancelled) return;
+        setQuote(q);
+        setF((prev) => ({ ...prev, currentPrice: q.price, maxPrice: defaultMaxPrice(q.price) }));
+      } catch (err) {
+        if (!cancelled) setQuoteError((err as Error).message);
+      } finally {
+        if (!cancelled) setQuoting(false);
+      }
+    }, 500);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [f.url, allowed, session]);
+
+  const currentPriceText = quoting ? "가격 읽는 중…" : quote ? `${quote.price.toLocaleString()}원` : "링크를 넣으면 자동으로 채워져요";
+  const maxPriceTooLow = quote !== null && f.maxPrice < quote.price;
+
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
     setBusy(true);
@@ -109,6 +149,8 @@ function ProposalForm() {
           {allowed ? `${host} — 허용된 쇼핑몰이에요` : "허용되지 않은 링크예요. 허용 쇼핑몰의 https 링크만 제안할 수 있어요."}
         </Notice>
       )}
+      {quoteError && <Notice tone="error">{quoteError}</Notice>}
+      {quote && !quote.inStock && <Notice tone="error">지금 이 상품은 품절이에요.</Notice>}
 
       <div className="grid gap-4 sm:grid-cols-2">
         <Field label="상품명">
@@ -125,10 +167,10 @@ function ProposalForm() {
           <input className="input" required value={f.option} onChange={(e) => setF({ ...f, option: e.target.value })} placeholder="무향 · 4개" />
         </Field>
         <div className="grid grid-cols-2 gap-3">
-          <Field label="현재 가격 (원)">
-            <input className="input" type="number" min={1} required value={f.currentPrice || ""} onChange={(e) => setF({ ...f, currentPrice: Number(e.target.value) })} />
+          <Field label="현재 가격" hint="쇼핑몰 가격 · 수정 불가">
+            <input className="input bg-[#F4F4F2] text-[#4A4A4A]" readOnly tabIndex={-1} value={currentPriceText} />
           </Field>
-          <Field label="최대 가격 (원)" hint="이보다 오르면 전액 환불">
+          <Field label="최대 가격 (원)" hint={maxPriceTooLow ? "현재 가격 이상으로 정해 주세요" : "이보다 오르면 전액 환불"}>
             <input className="input" type="number" min={1} required value={f.maxPrice || ""} onChange={(e) => setF({ ...f, maxPrice: Number(e.target.value) })} />
           </Field>
         </div>
@@ -153,7 +195,7 @@ function ProposalForm() {
         <br />• 이용료 5%가 예치금에 포함되고, 상품 화면에 표시돼요.
       </Notice>
       {error && <Notice tone="error">{error}</Notice>}
-      <button type="submit" className="btn-primary h-[52px] text-base" disabled={busy || !allowed}>
+      <button type="submit" className="btn-primary h-[52px] text-base" disabled={busy || !allowed || !quote || maxPriceTooLow}>
         {busy ? "제안하는 중…" : "공구 제안하기"}
       </button>
     </form>
