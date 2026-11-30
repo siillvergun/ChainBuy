@@ -20,8 +20,9 @@ class Settings(BaseSettings):
     card_issuer_key: str = "0x8b3a350cf5c34c9194ca85829a2df0ec3153be0318b5e2d3348e872092edffba"
     merchant_id: str = "merchant:demo-mall"
     card_ttl_hours: int = 24
-    # 택배: 운송장 생성 후 이 시간이 지나면 자동으로 배송 완료 (데모용)
-    delivery_seconds: int = 120
+    # 택배: 운송장 생성 후 이 시간이 지나면 자동으로 배송 완료. 0이면 자동 배송을 하지 않고
+    # 데모 조작(POST /courier/api/tracking/{no}/deliver)으로만 완료한다 (시연에서 배송 장면을 직접 보여 주려고)
+    delivery_seconds: int = 0
 
 
 @lru_cache

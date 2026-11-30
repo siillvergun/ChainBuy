@@ -294,7 +294,7 @@ function ProposalForm() {
           </Field>
         </div>
         <Field label="마감 일시" hint="이때 최소 인원이 안 되면 전액 환불">
-          <input className="input" type="datetime-local" required min={earliestDeadlineInput(10)} value={f.deadline} onChange={(e) => setF({ ...f, deadline: e.target.value })} />
+          <input className="input" type="datetime-local" required min={earliestDeadlineInput(0)} value={f.deadline} onChange={(e) => setF({ ...f, deadline: e.target.value })} />
         </Field>
       </div>
       <Field label="추천 이유 (선택)">
