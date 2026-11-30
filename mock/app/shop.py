@@ -52,6 +52,30 @@ CATALOG = [
 ]
 
 
+# 시연용으로 실제 상품 정보를 미리 등록해 둔 링크. 쇼핑몰이 서버 접근을 막아도 실제와 같은 이름·가격이 나온다
+# (키는 쿼리·www 를 뺀 주소)
+REGISTERED_ITEMS = {
+    "https://11st.co.kr/products/4357378610": {
+        "name": "몽베스트 위드어스 (무라벨) 생수 500mLx80병",
+        "category": "음료",
+        "options": ["기본"],
+        "price": 24_600,
+    },
+    "https://domeggook.com/50754460": {
+        "name": "프리미엄 홍일병 대용량 핫팩 100g 손난로",
+        "category": "캠핑",
+        "options": ["1매"],
+        "price": 270,
+    },
+}
+REGISTERED_ITEMS["https://domeggook.com/Sl7hX3"] = REGISTERED_ITEMS["https://domeggook.com/50754460"]  # 도매꾹 단축 링크
+
+
+def _registered_item(key: str) -> dict | None:
+    item = REGISTERED_ITEMS.get(key.replace("://www.", "://"))
+    return {**item, "options": list(item["options"])} if item else None
+
+
 def _catalog_item(key: str) -> dict:
     """처음 보는 링크의 상품: 링크마다 항상 같은 상품·가격 (가격은 기준 가격 ±10%, 100원 단위)"""
     digest = int(hashlib.sha256(key.encode()).hexdigest(), 16)
@@ -62,7 +86,10 @@ def _catalog_item(key: str) -> dict:
 
 
 def _item_for(key: str) -> dict:
-    """링크의 상품 정보: 11번가는 실제 페이지에서 읽고, 못 읽거나 다른 쇼핑몰이면 데모 상품"""
+    """링크의 상품 정보: 미리 등록한 링크 → 11번가 실제 페이지 → 데모 상품 순서로 정한다"""
+    registered = _registered_item(key)
+    if registered:
+        return registered
     if "11st.co.kr" in key:
         real_item = read_11st(key)
         if real_item:

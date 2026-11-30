@@ -109,6 +109,7 @@ ALLOWED_MALLS = {
     "coupang.com": "merchant:demo-mall",
     "smartstore.naver.com": "merchant:demo-mall",
     "11st.co.kr": "merchant:demo-mall",
+    "domeggook.com": "merchant:demo-mall",
 }
 
 CATEGORIES = ["디지털", "가전", "식품", "음료", "캠핑", "생활", "주방", "육아", "뷰티", "반려동물", "스포츠", "패션", "건강", "문구"]

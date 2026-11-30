@@ -247,7 +247,7 @@ def check_mall_url(raw: str) -> tuple[str, str]:
     host = u.hostname.removeprefix("www.")
     mall = next((d for d in ALLOWED_MALLS if host == d or host.endswith("." + d)), None)
     if not mall:
-        raise ApiError(400, "허용된 쇼핑몰 링크가 아니에요. (쿠팡, 네이버 스마트스토어, 11번가)")
+        raise ApiError(400, "허용된 쇼핑몰 링크가 아니에요. (쿠팡, 네이버 스마트스토어, 11번가, 도매꾹)")
     return raw, ALLOWED_MALLS[mall]
 
 

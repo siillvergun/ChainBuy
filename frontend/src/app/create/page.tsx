@@ -9,7 +9,7 @@ import { LoginGate } from "@/components/LoginGate";
 import { Field, Notice } from "@/components/Field";
 import { deadlineFromInput, defaultDeadlineInput, earliestDeadlineInput } from "@/lib/createdGroup";
 
-const ALLOWED = ["coupang.com", "smartstore.naver.com", "11st.co.kr"];
+const ALLOWED = ["coupang.com", "smartstore.naver.com", "11st.co.kr", "domeggook.com"];
 
 /** 최대 가격 기본값: 현재 가격 +10%, 100원 단위로 올림 */
 function defaultMaxPrice(currentPrice: number) {
