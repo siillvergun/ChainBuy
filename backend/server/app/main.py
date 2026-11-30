@@ -15,7 +15,7 @@ from sqlalchemy import select
 from .auth import now_ms
 from .config import CATALOG_PATH, settings
 from .db import SessionLocal
-from .errors import install as install_errors
+from .errors import catch_unhandled, install as install_errors
 from .models import Product, Seller
 from .routers import core, influencers, seller_orders, users, aa
 
@@ -96,6 +96,7 @@ def tag_routes_by_path(app: FastAPI) -> None:
 
 
 app = FastAPI(title="ChainBuy API", version="0.2.0", description=API_DESCRIPTION, lifespan=lifespan)
+catch_unhandled(app)  # CORS보다 먼저 등록 → 안쪽에서 동작해 500 응답에도 CORS 헤더가 붙는다
 app.add_middleware(CORSMiddleware, allow_origins=[settings().web_origin], allow_methods=["*"], allow_headers=["*"])
 install_errors(app)
 app.include_router(core.router)

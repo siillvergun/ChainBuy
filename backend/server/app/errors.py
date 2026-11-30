@@ -20,6 +20,22 @@ def _field_msg(err: dict) -> str:
     return f"{loc}: {msg}" if loc else msg
 
 
+def catch_unhandled(app: FastAPI) -> None:
+    """처리하지 못한 예외도 JSON 500으로 돌려준다.
+    FastAPI의 Exception 핸들러는 CORS 바깥에서 동작해 응답에 CORS 헤더가 빠지고, 브라우저는 이를
+    '서버에 연결할 수 없어요'로만 보여 준다. 이 미들웨어를 CORS보다 먼저 등록해(안쪽) 헤더가 붙게 한다"""
+
+    @app.middleware("http")
+    async def _catch(request: Request, call_next):
+        try:
+            return await call_next(request)
+        except Exception as e:  # noqa: BLE001 — 마지막 안전망
+            import traceback
+
+            traceback.print_exception(e)
+            return JSONResponse({"error": f"서버 오류가 발생했어요. ({type(e).__name__}: {str(e)[:120]})"}, status_code=500)
+
+
 def install(app: FastAPI) -> None:
     @app.exception_handler(ApiError)
     async def _api(_: Request, e: ApiError):
