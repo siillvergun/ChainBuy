@@ -29,13 +29,34 @@ class LookupIn(BaseModel):
     url: str
     name: str = ""
     option: str = ""
-    price: int = Field(default=0, ge=0)  # 처음 보는 링크면 이 값으로 상품을 만든다 (0이면 쇼핑몰이 정한 가격)
+    price: int = Field(default=0, ge=0)  # 처음 보는 링크면 이 값으로 상품을 만든다 (0이면 카탈로그 가격)
 
 
-def _list_price(key: str) -> int:
-    """처음 보는 링크의 가격: 링크마다 항상 같은 값 (10,000~59,900원, 100원 단위)"""
+# 처음 보는 링크에 붙일 데모 상품 (이름, 카테고리, 옵션, 기준 가격).
+# 실제 쇼핑몰은 자동 접근이 막혀 있어서, mock 쇼핑몰이 링크마다 이 중 하나를 정해 준다
+CATALOG = [
+    ("제주 삼다수 2L 12병", "음료", ["2L × 12병", "500mL × 40병"], 12_900),
+    ("대용량 세탁 세제 4L 4개", "생활", ["무향", "라벤더향"], 32_900),
+    ("무선 블루투스 이어폰", "디지털", ["화이트", "블랙"], 49_900),
+    ("캠핑 접이식 의자", "캠핑", ["베이지", "카키"], 39_900),
+    ("스페셜티 원두 1kg", "식품", ["홀빈", "핸드드립 분쇄"], 28_900),
+    ("무선 핸디 청소기", "가전", ["기본", "추가 배터리 포함"], 89_000),
+    ("고양이 두부 모래 7L 4개", "반려동물", ["오리지널", "녹차"], 24_900),
+    ("팬티형 기저귀 대형 4팩", "육아", ["남아", "여아"], 54_900),
+    ("저자극 선크림 50mL 3개", "뷰티", ["기본"], 27_900),
+    ("요가 매트 10mm", "스포츠", ["퍼플", "그레이"], 19_900),
+    ("스테인리스 프라이팬 28cm", "주방", ["28cm", "24cm + 28cm 세트"], 35_900),
+    ("종합비타민 180정", "건강", ["기본"], 31_900),
+]
+
+
+def _catalog_item(key: str) -> dict:
+    """처음 보는 링크의 상품: 링크마다 항상 같은 상품·가격 (가격은 기준 가격 ±10%, 100원 단위)"""
     digest = int(hashlib.sha256(key.encode()).hexdigest(), 16)
-    return 10_000 + (digest % 500) * 100
+    name, category, options, base_price = CATALOG[digest % len(CATALOG)]
+    percent = (digest // len(CATALOG)) % 21 - 10  # -10 ~ +10
+    price = round(base_price * (100 + percent) / 100 / 100) * 100
+    return {"name": name, "category": category, "options": list(options), "price": price}
 
 
 def _find(key: str) -> dict | None:
@@ -44,12 +65,13 @@ def _find(key: str) -> dict | None:
 
 @router.get("/api/quote")
 def quote(url: str):
-    """링크 → 지금 가격·재고 (상품을 만들지 않는다). 공구 제안 화면이 현재 가격을 채울 때 쓴다"""
+    """링크 → 상품명·카테고리·옵션·가격·재고 (상품을 만들지 않는다). 공구 제안 화면이 이 값으로 폼을 채운다"""
     key = _key(url)
     p = _find(key)
+    item = _catalog_item(key)
     if p:
-        return {"price": p["price"], "inStock": p["stock"] > 0}
-    return {"price": _list_price(key), "inStock": True}
+        return {"name": p["name"], "category": p.get("category", item["category"]), "options": p["options"], "price": p["price"], "inStock": p["stock"] > 0}
+    return {**item, "inStock": True}
 
 
 @router.post("/api/lookup")
@@ -60,7 +82,19 @@ def lookup(body: LookupIn):
     p = _find(key)
     if not p:
         pid = f"p_{secrets.token_hex(4)}"
-        p = {"id": pid, "url": key, "name": body.name or "상품", "options": [body.option] if body.option else ["기본"], "price": body.price or _list_price(key), "stock": 100}
+        item = _catalog_item(key)
+        options = item["options"]
+        if body.option and body.option not in options:
+            options.append(body.option)  # 예전 제안(옵션을 직접 입력하던 때)과의 호환
+        p = {
+            "id": pid,
+            "url": key,
+            "name": body.name or item["name"],
+            "category": item["category"],
+            "options": options,
+            "price": body.price or item["price"],
+            "stock": 100,
+        }
         products[pid] = p
         store.save()
     return p
