@@ -14,7 +14,7 @@ import { LikeButton } from "@/components/LikeButton";
 import { useSponsoredTx, useSmartAccount } from "@/lib/smartAccount";
 import { chainBuyAbi, chainBuyUsdAbi } from "@/lib/contracts.generated";
 import { CHAINBUY_ADDRESS, TOKEN_ADDRESS, activeChain } from "@/lib/config";
-import { GroupView, STATUS_LABEL, discountRate, peoplePercent, remaining, toToken, unitDeposit, won } from "@/lib/groups";
+import { GroupView, STATUS_LABEL, discountRate, peoplePercent, remaining, unitDeposit, won } from "@/lib/groups";
 import { ProductThumb } from "@/components/ProductThumb";
 import { ChainNotice } from "@/components/States";
 
@@ -381,18 +381,8 @@ function Actions({ g, refetch }: { g: GroupView; refetch: () => void }) {
                 배송지 등록하기
               </Link>
             </div>
-          ) : balance < total ? (
-            <button
-              type="button"
-              className="btn-dark h-[52px] text-base"
-              disabled={!!tx.pending}
-              onClick={() =>
-                run("faucet", () => tx.send("테스트 토큰 받는 중", [{ ...token, functionName: "mint", args: [account!, toToken(1_000_000)] }]))
-              }
-            >
-              {tx.pending ?? "테스트 토큰 100만원 받기"}
-            </button>
           ) : (
+            <>
             <button
               type="button"
               className="btn-primary h-[52px] text-base"
@@ -410,6 +400,8 @@ function Actions({ g, refetch }: { g: GroupView; refetch: () => void }) {
             >
               {tx.pending ?? `${won(total)} 예치하고 참여하기`}
             </button>
+              <p className="text-xs text-muted">내 스마트 지갑 잔액 {won(balance)}</p>
+            </>
           )}
           {session && me.data?.shipping && (
             <p className="text-xs text-muted">
