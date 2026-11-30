@@ -22,7 +22,8 @@ class Seller(Base):
     name: Mapped[str] = mapped_column(String(40))
     biz_no: Mapped[str] = mapped_column(String(20))
     contact: Mapped[str] = mapped_column(String(80))
-    status: Mapped[str] = mapped_column(String(10), default="pending")  # pending | approved | rejected
+    # pending | approved | rejected | leaving(해지 요청, 체인 정지 대기) | cancelled(신청 취소·해지 완료)
+    status: Mapped[str] = mapped_column(String(10), default="pending")
     reject_reason: Mapped[str | None] = mapped_column(String(200))
     created_at: Mapped[int] = mapped_column(BigInteger)
 

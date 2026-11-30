@@ -272,6 +272,27 @@ async function main() {
   r = await api("/likes", { token: proposer.token });
   check("찜 해제", r.data.length === 0);
 
+  // ── 입점 신청 취소 · 입점 해지 ──
+  r = await api("/sellers", { token: impostor.token, body: { name: "취소할 상점", bizNo: "123-45-67890", contact: "010-0000-0000" } });
+  r = await api("/sellers/me/cancel", { token: impostor.token, body: {} });
+  check("심사 중 입점 신청 취소 → 취소됨", r.status === 200 && r.data.status === "cancelled", `${r.status} ${r.data?.status}`);
+  r = await api("/sellers", { token: impostor.token, body: { name: "다시 신청한 상점", bizNo: "123-45-67890", contact: "010-0000-0000" } });
+  check("취소한 뒤 다시 신청", r.status === 201 && r.data.status === "pending");
+
+  r = await api("/sellers/me/cancel", { token: seller.token, body: {} });
+  check("승인된 판매자 해지 요청 → 해지 요청", r.status === 200 && r.data.status === "leaving", `${r.status} ${r.data?.status}`);
+  r = await api("/products", { token: seller.token, body: { name: "해지 후 상품", category: "식품", option: "1", originalPrice: 1000, price: 900 } });
+  check("해지 요청 뒤에는 상품 등록 불가", r.status === 403);
+  r = await api(`/seller/groups/${listedId}/orders`, { token: seller.token });
+  check("해지 요청 뒤에도 이미 연 공구 주문은 볼 수 있음", r.status === 200, `${r.status}`);
+  r = await api(`/admin/sellers/${sellerId}/close`, { token: sellerManager.token, body: {} });
+  check("체인에서 정지하기 전에는 해지 완료 불가", r.status === 409);
+  await send(sellerManager.w, "setSeller", [keccak256(toBytes(sellerId)), seller.address, false]);
+  r = await api(`/admin/sellers/${sellerId}/close`, { token: sellerManager.token, body: {} });
+  check("체인에서 정지한 뒤 해지 완료", r.status === 200 && r.data.status === "cancelled");
+  r = await api("/sellers", { token: seller.token, body: { name: "오늘의 커피", bizNo: "123-45-67890", contact: "010-1234-5678" } });
+  check("해지 후 다시 신청하면 같은 판매자 번호로 심사", r.status === 201 && r.data.id === sellerId && r.data.status === "pending");
+
   console.log(failures ? `\n${failures}개 실패` : "\n모두 통과");
   process.exit(failures ? 1 : 0);
 }
